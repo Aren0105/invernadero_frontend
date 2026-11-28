@@ -15,6 +15,7 @@ import DetalleInvernadero from './pages/DetalleInvernadero'
 import MonitoreoMediciones from './pages/MonitoreoMediciones'
 import MonitoreoTiempoReal from './pages/MonitoreoTiempoReal'
 import HistorialRiego from './pages/HistorialRiego'
+import ControlRiego from './pages/ControlRiego'
 
 /** Redirige al acceso y conserva la URL solicitada cuando no hay sesión vigente. */
 export function RutaProtegida() {
@@ -85,6 +86,7 @@ export function RutaDetalle() {
         onConfigurar={() => navegar('equipo')}
         onEditar={() => navegar('editar')}
         onHistorialRiego={() => navegar('historial-riego')}
+        onControlRiego={() => navegar('riego')}
       />
     : <NoEncontrada />
 }
@@ -133,6 +135,18 @@ export function RutaHistorialRiego() {
     />
   )
 }
+
+/** Valida el identificador antes de mostrar el control de riego. */
+export function RutaControlRiego() {
+  const navegar = useNavigate()
+  const { invernaderoId } = useParams()
+  return esIdInvernadero(invernaderoId)
+    ? <ControlRiego key={invernaderoId} id={invernaderoId} onVolver={() => navegar(`/invernaderos/${encodeURIComponent(invernaderoId)}`)} />
+    : <NoEncontrada />
+}
+
+
+
 export function RutaNoEncontrada() { return <NoEncontrada /> }
 
 /** Perfil protegido con datos de la sesión; el cierre solo navega al acceso tras revocar la cookie. */
