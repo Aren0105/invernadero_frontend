@@ -14,6 +14,7 @@ import { tiposSensor, type TipoSensor } from './types/equipos'
 import DetalleInvernadero from './pages/DetalleInvernadero'
 import MonitoreoMediciones from './pages/MonitoreoMediciones'
 import MonitoreoTiempoReal from './pages/MonitoreoTiempoReal'
+import HistorialRiego from './pages/HistorialRiego'
 import ControlRiego from './pages/ControlRiego'
 
 /** Redirige al acceso y conserva la URL solicitada cuando no hay sesión vigente. */
@@ -73,9 +74,20 @@ export function RutaDetalle() {
   const navegar = useNavigate()
   const { invernaderoId } = useParams()
   const ubicacion = useLocation()
+
   return esIdInvernadero(invernaderoId)
-    ? <DetalleInvernadero key={invernaderoId} id={invernaderoId} recienCreado={ubicacion.state?.invernaderoCreado === invernaderoId}
-      onPerfil={() => navegar('/perfil')} onVolver={() => navegar('/invernaderos')} onMediciones={() => navegar('mediciones')} onConfigurar={() => navegar('equipo')} onControlRiego={() => navegar('riego')} />
+    ? <DetalleInvernadero
+        key={invernaderoId}
+        id={invernaderoId}
+        recienCreado={ubicacion.state?.invernaderoCreado === invernaderoId}
+        onPerfil={() => navegar('/perfil')}
+        onVolver={() => navegar('/invernaderos')}
+        onMediciones={() => navegar('mediciones')}
+        onConfigurar={() => navegar('equipo')}
+        onEditar={() => navegar('editar')}
+        onHistorialRiego={() => navegar('historial-riego')}
+        onControlRiego={() => navegar('riego')}
+      />
     : <NoEncontrada />
 }
 
@@ -105,8 +117,26 @@ export function RutaTiempoReal() {
   if (!tiposSensor.includes(tipo as TipoSensor)) return <Navigate to={mediciones} replace />
   return <MonitoreoTiempoReal key={`${invernaderoId}:${tipo}`} id={invernaderoId} tipo={tipo as TipoSensor} onVolver={() => navegar(mediciones)} />
 }
+export function RutaHistorialRiego() {
+  const navegar = useNavigate()
+  const { invernaderoId } = useParams()
 
-/**Agregado de Luis */
+  if (!esIdInvernadero(invernaderoId)) {
+    return <NoEncontrada />
+  }
+
+  return (
+    <HistorialRiego
+      key={invernaderoId}
+      id={invernaderoId}
+      onVolver={() =>
+        navegar(`/invernaderos/${encodeURIComponent(invernaderoId)}`)
+      }
+    />
+  )
+}
+
+/** Valida el identificador antes de mostrar el control de riego. */
 export function RutaControlRiego() {
   const navegar = useNavigate()
   const { invernaderoId } = useParams()
@@ -114,6 +144,7 @@ export function RutaControlRiego() {
     ? <ControlRiego key={invernaderoId} id={invernaderoId} onVolver={() => navegar(`/invernaderos/${encodeURIComponent(invernaderoId)}`)} />
     : <NoEncontrada />
 }
+
 
 
 export function RutaNoEncontrada() { return <NoEncontrada /> }

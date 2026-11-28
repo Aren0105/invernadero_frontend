@@ -14,6 +14,7 @@ type DetalleInvernaderoProps = {
   onPerfil: () => void
   onMediciones: () => void
   onConfigurar: () => void
+  onEditar: () => void
   recienCreado?: boolean
   onControlRiego?: () => void
   onHistorialRiego?: () => void
@@ -22,7 +23,7 @@ type DetalleInvernaderoProps = {
 const estiloEnlace = 'flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-[#D8E1DA] bg-white px-4 py-3 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#47885C] disabled:cursor-default'
 
 /** Consulta el registro real y permite retomar el equipo; las mediciones y el riego conservan sus integraciones independientes. */
-export default function DetalleInvernadero({ id, onVolver, onPerfil, onMediciones, onConfigurar, recienCreado, onControlRiego, onHistorialRiego }: DetalleInvernaderoProps) {
+export default function DetalleInvernadero({ id, onVolver, onPerfil, onMediciones, onConfigurar, onEditar, recienCreado, onControlRiego, onHistorialRiego }: DetalleInvernaderoProps) {
   const { datos, error, cargando, recargar } = useDetalleInvernadero(id)
   const invernadero = datos?.invernadero
   const area = invernadero?.area != null ? Number(invernadero.area) : null
@@ -106,6 +107,7 @@ export default function DetalleInvernadero({ id, onVolver, onPerfil, onMedicione
           </Tarjeta>
         </section>
 
+        {invernadero?.rol === 'ADMIN' && <Boton type="button" onClick={onEditar} className={estiloEnlace}>Editar invernadero <ArrowRight className="h-5 w-5" aria-hidden="true" /></Boton>}
         {invernadero?.rol === 'ADMIN' && <SeccionEquipo equipo={datos.equipo} error={datos.errorEquipo} onConfigurar={onConfigurar} />}
         </>}
       </main>
