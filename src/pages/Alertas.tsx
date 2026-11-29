@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { ArrowRight, Bell, CircleAlert, CircleCheck, House, Settings, User } from 'lucide-react'
+import { ArrowRight, Bell, CircleAlert, CircleCheck, Settings } from 'lucide-react'
+import NavegacionPrincipal from '../components/NavegacionPrincipal'
+import { opcionesNavegacion } from '../config/navegacion'
 
 export type Alerta = {
   id: string
@@ -57,9 +59,10 @@ type Props = {
   onAbrirAlerta: (id: string) => void
   onInicio: () => void
   onConfigurar: () => void
+  onPerfil: () => void
 }
 
-export default function Alertas({ onAbrirAlerta, onInicio, onConfigurar }: Props) {
+export default function Alertas({ onAbrirAlerta, onInicio, onConfigurar, onPerfil }: Props) {
   const [filtro, setFiltro] = useState<'Todas' | 'Activas' | 'Resueltas'>('Todas')
   const visibles = filtro === 'Todas'
     ? alertasEjemplo
@@ -127,12 +130,19 @@ export default function Alertas({ onAbrirAlerta, onInicio, onConfigurar }: Props
         </section>
       </main>
 
-      <nav aria-label="Navegación principal" className="sticky bottom-0 grid grid-cols-4 gap-1 bg-[#BCD7A7] px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <button type="button" onClick={onInicio} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[#486D4D]"><House className="h-6 w-6" aria-hidden="true" /><span className="text-[10px]">Inicio</span></button>
-        <button type="button" aria-current="page" className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl bg-[#DCEBD1] text-[#28583A]"><Bell className="h-6 w-6" aria-hidden="true" /><span className="text-[10px]">Notificaciones</span></button>
-        <button type="button" onClick={onConfigurar} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[#486D4D]"><Settings className="h-6 w-6" aria-hidden="true" /><span className="text-[10px]">Configuración</span></button>
-        <button type="button" disabled className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[#486D4D] opacity-50"><User className="h-6 w-6" aria-hidden="true" /><span className="text-[10px]">Perfil</span></button>
-      </nav>
+
+      <NavegacionPrincipal
+        activa="notificaciones"
+        paginaActual="notificaciones"
+        opciones={opcionesNavegacion.map((opcion) => ({
+          ...opcion,
+          onClick:
+            opcion.id === 'inicio' ? onInicio :
+            opcion.id === 'configuracion' ? onConfigurar :
+            opcion.id === 'perfil' ? onPerfil :
+            undefined,
+        }))}
+      />
     </div>
   )
 }

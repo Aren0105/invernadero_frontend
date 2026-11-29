@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ArrowLeft, Bell, House, Save, Settings, User } from 'lucide-react'
-
+import { ArrowLeft, Bell, Save } from 'lucide-react'
+import NavegacionPrincipal from '../components/NavegacionPrincipal'
+import { opcionesNavegacion } from '../config/navegacion'
 const clavePreferencias = 'invernadero:alertas:preferencias'
 const ajustesIniciales = {
   habilitadas: true,
@@ -26,6 +27,7 @@ function sonAjustes(valor: unknown): valor is Ajustes {
 type Props = {
   onVolver: () => void
   onInicio: () => void
+  onPerfil: () => void
 }
 
 const campos: { campo: Exclude<keyof Ajustes, 'habilitadas'>; etiqueta: string; unidad: string; min: string; max: string }[] = [
@@ -36,7 +38,7 @@ const campos: { campo: Exclude<keyof Ajustes, 'habilitadas'>; etiqueta: string; 
   { campo: 'nivelAguaMinimo', etiqueta: 'Nivel de agua mínimo', unidad: '%', min: '0', max: '100' },
 ]
 
-export default function ConfiguracionAlertas({ onVolver, onInicio }: Props) {
+export default function ConfiguracionAlertas({ onVolver, onInicio, onPerfil }: Props) {
   const [ajustes, setAjustes] = useState<Ajustes>(ajustesIniciales)
   const [mensaje, setMensaje] = useState('')
   const [error, setError] = useState('')
@@ -120,12 +122,19 @@ export default function ConfiguracionAlertas({ onVolver, onInicio }: Props) {
         </form>
       </main>
 
-      <nav aria-label="Navegación principal" className="sticky bottom-0 grid grid-cols-4 gap-1 bg-[#BCD7A7] px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <button type="button" onClick={onInicio} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[#486D4D]"><House className="h-6 w-6" aria-hidden="true" /><span className="text-[10px]">Inicio</span></button>
-        <button type="button" onClick={onVolver} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[#486D4D]"><Bell className="h-6 w-6" aria-hidden="true" /><span className="text-[10px]">Notificaciones</span></button>
-        <button type="button" aria-current="page" className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl bg-[#DCEBD1] text-[#28583A]"><Settings className="h-6 w-6" aria-hidden="true" /><span className="text-[10px]">Configuración</span></button>
-        <button type="button" disabled className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[#486D4D] opacity-50"><User className="h-6 w-6" aria-hidden="true" /><span className="text-[10px]">Perfil</span></button>
-      </nav>
+
+      <NavegacionPrincipal
+        activa="configuracion"
+        paginaActual="configuracion"
+        opciones={opcionesNavegacion.map((opcion) => ({
+          ...opcion,
+          onClick:
+            opcion.id === 'inicio' ? onInicio :
+            opcion.id === 'notificaciones' ? onVolver :
+            opcion.id === 'perfil' ? onPerfil :
+            undefined,
+        }))}
+      />
     </div>
   )
 }

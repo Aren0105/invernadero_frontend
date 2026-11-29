@@ -1,14 +1,17 @@
-import { ArrowLeft, Bell, CircleAlert, CircleCheck, House, Settings, User } from 'lucide-react'
+import { ArrowLeft, Bell, CircleAlert, CircleCheck } from 'lucide-react'
 import type { Alerta } from './Alertas'
+import NavegacionPrincipal from '../components/NavegacionPrincipal'
+import { opcionesNavegacion } from '../config/navegacion'
 
 type Props = {
   alerta: Alerta
   onVolver: () => void
   onInicio: () => void
   onConfigurar: () => void
+  onPerfil: () => void
 }
 
-export default function DetalleAlerta({ alerta, onVolver, onInicio, onConfigurar }: Props) {
+export default function DetalleAlerta({ alerta, onVolver, onInicio, onConfigurar, onPerfil }: Props) {
   const Icono = alerta.estado === 'Activa' ? CircleAlert : CircleCheck
 
   return (
@@ -55,12 +58,19 @@ export default function DetalleAlerta({ alerta, onVolver, onInicio, onConfigurar
         </section>
       </main>
 
-      <nav aria-label="Navegación principal" className="sticky bottom-0 grid grid-cols-4 gap-1 bg-[#BCD7A7] px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <button type="button" onClick={onInicio} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[#486D4D]"><House className="h-6 w-6" aria-hidden="true" /><span className="text-[10px]">Inicio</span></button>
-        <button type="button" aria-current="page" onClick={onVolver} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl bg-[#DCEBD1] text-[#28583A]"><Bell className="h-6 w-6" aria-hidden="true" /><span className="text-[10px]">Notificaciones</span></button>
-        <button type="button" onClick={onConfigurar} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[#486D4D]"><Settings className="h-6 w-6" aria-hidden="true" /><span className="text-[10px]">Configuración</span></button>
-        <button type="button" disabled className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[#486D4D] opacity-50"><User className="h-6 w-6" aria-hidden="true" /><span className="text-[10px]">Perfil</span></button>
-      </nav>
+
+      <NavegacionPrincipal
+        activa="notificaciones"
+        opciones={opcionesNavegacion.map((opcion) => ({
+          ...opcion,
+          onClick:
+            opcion.id === 'inicio' ? onInicio :
+            opcion.id === 'notificaciones' ? onVolver :
+            opcion.id === 'configuracion' ? onConfigurar :
+            opcion.id === 'perfil' ? onPerfil :
+            undefined,
+        }))}
+      />
     </div>
   )
 }
