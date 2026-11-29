@@ -76,7 +76,7 @@ export function useControlRiego(invernadero: Invernadero, inicial: EstadoRiego) 
     return {
         riego, accion, error, aviso, requiereRevisar, bloqueado, encendida, guardadoAbierto, revisar, guardarAutomatico,
         cerrarGuardado: () => setGuardadoAbierto(false),
-        iniciar: (minutos: number) => bloqueado || encendida ? Promise.resolve(false) : ejecutar('iniciar', () => servicioRiego.iniciar(id, minutos), 'Riego iniciado.'),
+        iniciar: () => bloqueado || encendida ? Promise.resolve(false) : ejecutar('iniciar', () => servicioRiego.iniciar(id), 'Riego iniciado.'),
         // Detener sigue disponible aunque el invernadero pase a mantenimiento o desactivado.
         detener: () => ejecutar('detener', () => servicioRiego.detener(id), 'Riego detenido.'),
         cancelarAutomatico: () => ejecutar('cancelar', () => servicioRiego.cancelarAutomatico(id), 'Riego automático cancelado.'),

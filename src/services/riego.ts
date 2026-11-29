@@ -8,6 +8,8 @@ const mensajesPublicos = [
     'Controlador desconectado, no se puede enviar la orden',
     'Invernadero en mantenimiento/desactivado',
     'El riego ya está en curso',
+    'Hay un riego automático activo',
+    'Hay un riego manual en curso',
 ] as const
 
 /** Acepta números JSON o cadenas decimales (PostgreSQL numeric) y rechaza todo lo demás. */
@@ -48,10 +50,9 @@ export function crearServicioRiego(enviar: TransporteApi) {
         return solicitarApi(enviar, ruta(id), { signal }, leerRiego)
     }
 
-    /** Inicia el riego manual; el servidor o el controlador lo detienen al cumplirse la duración. */
-    function iniciar(id: string, minutos: number): Promise<EstadoRiego> {
-        if (!Number.isInteger(minutos) || minutos < 1) throw new Error('La duración del riego no es válida.')
-        return solicitarApi(enviar, `${ruta(id)}/start`, cuerpoJson('POST', { durationMinutes: minutos }), (valor) => {
+    /** Inicia el riego manual; la bomba permanece encendida hasta que se llame a detener. */
+    function iniciar(id: string): Promise<EstadoRiego> {
+        return solicitarApi(enviar, `${ruta(id)}/start`, cuerpoJson('POST', {}), (valor) => {
             const estado = leerRiego(valor)
             if (estado.bomba !== 'Encendida') throw new Error('El servidor no confirmó el inicio del riego.')
             return estado
@@ -90,4 +91,39 @@ export function crearServicioRiego(enviar: TransporteApi) {
     return { consultar, iniciar, detener, guardarAutomatico, cancelarAutomatico }
 }
 
-export const servicioRiego = crearServicioRiego(peticionApi)
+// ===== TEMPORAL: DATOS SIMULADOS. Para volver: borra este bloque y restaura la línea original =====
+void peticionApi // evita el aviso de import sin usar mientras dure la simulación
+export const riegoSimulado = true
+
+const simulado: { bomba: 'Encendida' | 'Apagada'; modo: 'Manual' | 'Automatico'; finEn: number | null; auto: { minSoilHumidity: number; durationMinutes: number } | null } =
+    { bomba: 'Apagada', modo: 'Manual', finEn: null, auto: null }
+
+function vistaSimulada() {
+    // El riego manual termina solo al cumplirse la duración.
+    if (simulado.bomba === 'Encendida' && simulado.finEn !== null && Date.now() >= simulado.finEn) { simulado.bomba = 'Apagada'; simulado.finEn = null }
+    return { pumpStatus: simulado.bomba, operationMode: simulado.modo, endsAt: simulado.finEn === null ? null : new Date(simulado.finEn).toISOString(), autoConfig: simulado.auto }
+}
+
+const transporteSimulado: TransporteApi = async (ruta, opciones = {}) => {
+    await new Promise((resolver) => setTimeout(resolver, 400))
+    const metodo = opciones.method ?? 'GET'
+    const cuerpo = (typeof opciones.body === 'string' ? JSON.parse(opciones.body) : {}) as Record<string, unknown>
+    if (ruta.endsWith('/start') && metodo === 'POST') {
+        if (simulado.bomba === 'Encendida') return Response.json({ message: 'El riego ya está en curso' }, { status: 409 })
+        simulado.bomba = 'Encendida'
+        simulado.finEn = null
+
+    } else if (ruta.endsWith('/stop') && metodo === 'POST') {
+        simulado.bomba = 'Apagada'
+        simulado.finEn = null
+    } else if (ruta.endsWith('/auto') && metodo === 'PUT') {
+        simulado.auto = { minSoilHumidity: Number(cuerpo.minSoilHumidity), durationMinutes: Number(cuerpo.durationMinutes) }
+        simulado.modo = 'Automatico'
+    } else if (ruta.endsWith('/auto') && metodo === 'DELETE') {
+        simulado.auto = null
+        simulado.modo = 'Manual'
+    }
+    return Response.json(vistaSimulada())
+}
+
+export const servicioRiego = crearServicioRiego(transporteSimulado)

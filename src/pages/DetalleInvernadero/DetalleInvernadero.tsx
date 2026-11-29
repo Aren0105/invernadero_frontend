@@ -30,6 +30,8 @@ const estiloEnlace = 'flex min-h-14 w-full items-center justify-between gap-3 ro
   const invernadero = datos?.invernadero
   const area = invernadero?.area != null ? Number(invernadero.area) : null
   const subtitulo = invernadero ? [invernadero.cultivo, invernadero.ubicacion].filter(Boolean).join(' · ') : ''
+  const modo = datos?.riego?.modo ?? invernadero?.modoOperacion ?? null
+  const bomba = datos?.riego?.bomba ?? null
   return (
     <div className="flex min-h-dvh flex-col bg-[#F5F8F5] text-[#233D32]">
       <header className="bg-[#E6F3E9] px-5 pb-5 pt-4">
@@ -86,7 +88,7 @@ const estiloEnlace = 'flex min-h-14 w-full items-center justify-between gap-3 ro
             <Boton type="button" onClick={onControlRiego} disabled={!onControlRiego} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-[#47885C] disabled:cursor-default">
               <span>
                 <span className="block text-sm font-semibold">Control de riego</span>
-                <span className="mt-0.5 block text-xs font-normal text-[#64766A]">Modo {invernadero?.modoOperacion?.toLowerCase() || '—'} · Bomba —</span>
+                <span className="mt-0.5 block text-xs font-normal text-[#64766A]">Modo {modo ? (modo === 'Automatico' ? 'automático' : 'manual') : '—'} · Bomba {bomba ? bomba.toLowerCase() : '—'}</span>
               </span>
               <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
             </Boton>
