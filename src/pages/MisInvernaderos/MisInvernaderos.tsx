@@ -15,10 +15,12 @@ type Props = {
   onPerfil: () => void
   onAbrir: (id: string) => void
   onEditar: (id: string) => void
+  onAlertas: () => void
+  onConfiguracionAlertas: () => void
 }
 
 /** Compone la consulta y la búsqueda; las tarjetas reciben datos y acciones sin conocer el router. */
-export default function MisInvernaderos({ onRegistrar, onPerfil, onAbrir, onEditar }: Props) {
+export default function MisInvernaderos({ onRegistrar, onPerfil, onAbrir, onEditar, onAlertas, onConfiguracionAlertas }: Props) {
   const { registros, estado, error, recargar } = useInvernaderos()
   const [busqueda, setBusqueda] = useState('')
   const [termino, setTermino] = useState('')
@@ -73,7 +75,19 @@ export default function MisInvernaderos({ onRegistrar, onPerfil, onAbrir, onEdit
         </div>
       </main>
 
-      <NavegacionPrincipal opciones={opcionesNavegacion.map((opcion) => ({ ...opcion, onClick: opcion.id === 'perfil' ? onPerfil : undefined }))} activa="inicio" paginaActual="inicio" />
+
+      <NavegacionPrincipal
+        opciones={opcionesNavegacion.map((opcion) => ({
+          ...opcion,
+          onClick:
+            opcion.id === 'perfil' ? onPerfil :
+            opcion.id === 'notificaciones' ? onAlertas :
+            opcion.id === 'configuracion' ? onConfiguracionAlertas :
+            undefined,
+        }))}
+        activa="inicio"
+        paginaActual="inicio"
+      />
     </div>
   )
 }

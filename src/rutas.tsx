@@ -1,3 +1,4 @@
+
 import { cerrarSesion } from './services/api'
 import Perfil from './pages/Perfil'
 import NoEncontrada from './pages/NoEncontrada'
@@ -16,6 +17,11 @@ import { tiposSensor, type TipoSensor } from './types/equipos'
 import DetalleInvernadero from './pages/DetalleInvernadero'
 import MonitoreoMediciones from './pages/MonitoreoMediciones'
 import MonitoreoTiempoReal from './pages/MonitoreoTiempoReal'
+import HistorialRiego from './pages/HistorialRiego'
+import ControlRiego from './pages/ControlRiego'
+import Alertas, { alertasEjemplo } from './pages/Alertas'
+import DetalleAlerta from './pages/DetalleAlerta'
+import ConfiguracionAlertas from './pages/ConfiguracionAlertas'
 
 /** Redirige al acceso y conserva la URL solicitada cuando no hay sesión vigente. */
 export function RutaProtegida() {
@@ -32,7 +38,7 @@ export function RutaLogin() {
   const navegar = useNavigate()
   const ubicacion = useLocation()
   const solicitado: unknown = ubicacion.state?.destino
-  const destino = typeof solicitado === 'string' && /^\/(?:invernaderos|perfil)(?:\/|$|[?#])/.test(solicitado)
+  const destino = typeof solicitado === 'string' && /^\/(?:invernaderos|perfil|alertas)(?:\/|$|[?#])/.test(solicitado)
     ? solicitado : '/invernaderos'
 
   if (sesion.autenticado) return <Navigate to={destino} replace />
@@ -50,8 +56,17 @@ export function RutaRegistroUsuario() {
 
 export function RutaInvernaderos() {
   const navegar = useNavigate()
-  return <MisInvernaderos onRegistrar={() => navegar('/invernaderos/nuevo')} onPerfil={() => navegar('/perfil')}
-    onAbrir={(id) => navegar(`/invernaderos/${encodeURIComponent(id)}`)} onEditar={(id) => navegar(`/invernaderos/${encodeURIComponent(id)}/editar`)} />
+
+  return (
+    <MisInvernaderos
+      onRegistrar={() => navegar('/invernaderos/nuevo')}
+      onPerfil={() => navegar('/perfil')}
+      onAbrir={(id) => navegar(`/invernaderos/${encodeURIComponent(id)}`)}
+      onEditar={(id) => navegar(`/invernaderos/${encodeURIComponent(id)}/editar`)}
+      onAlertas={() => navegar('/alertas')}
+      onConfiguracionAlertas={() => navegar('/alertas/configuracion')}
+    />
+  )
 }
 
 /** Crear un invernadero exige sesión; el servidor asigna ADMIN al creador en ese recurso. */
@@ -74,15 +89,28 @@ export function RutaDetalle() {
   const navegar = useNavigate()
   const { invernaderoId } = useParams()
   const ubicacion = useLocation()
+
   return esIdInvernadero(invernaderoId)
-    ? <DetalleInvernadero key={invernaderoId} id={invernaderoId} recienCreado={ubicacion.state?.invernaderoCreado === invernaderoId}
-      onPerfil={() => navegar('/perfil')} onVolver={() => navegar('/invernaderos')} onMediciones={() => navegar('mediciones')}
-      onConfigurar={() => navegar('equipo')} onSensores={() => navegar('equipo/sensores')} onConexion={() => navegar('equipo/conexion')}
-      onEditar={() => navegar('editar')} />
+    ? <DetalleInvernadero
+        key={invernaderoId}
+        id={invernaderoId}
+        recienCreado={ubicacion.state?.invernaderoCreado === invernaderoId}
+        onPerfil={() => navegar('/perfil')}
+        onVolver={() => navegar('/invernaderos')}
+        onMediciones={() => navegar('mediciones')}
+        onConfigurar={() => navegar('equipo')}
+        onSensores={() => navegar('equipo/sensores')}
+        onConexion={() => navegar('equipo/conexion')}
+        onEditar={() => navegar('editar')}
+        onHistorialRiego={() => navegar('historial-riego')}
+        onControlRiego={() => navegar('riego')}
+        onAlertas={() => navegar('/alertas')}
+        onConfiguracionAlertas={() => navegar('/alertas/configuracion')}
+      />
     : <NoEncontrada />
 }
 
-/** Construye las rutas de navegación compartidas entre las 3 pantallas de equipo para no repetir URLs. */
+/** Construye las rutas de navegación compartidas entre las tres pantallas de equipo. */
 function rutasEquipo(invernaderoId: string) {
   const base = `/invernaderos/${encodeURIComponent(invernaderoId)}`
   return {
@@ -162,7 +190,37 @@ export function RutaTiempoReal() {
   return <MonitoreoTiempoReal key={`${invernaderoId}:${tipo}`} id={invernaderoId} tipo={tipo as TipoSensor} onVolver={() => navegar(mediciones)} />
 }
 
-export function RutaNoEncontrada() { return <NoEncontrada /> }
+export function RutaHistorialRiego() {
+  const navegar = useNavigate()
+  const { invernaderoId } = useParams()
+
+  if (!esIdInvernadero(invernaderoId)) {
+    return <NoEncontrada />
+  }
+
+  return (
+    <HistorialRiego
+      key={invernaderoId}
+      id={invernaderoId}
+      onVolver={() =>
+        navegar(`/invernaderos/${encodeURIComponent(invernaderoId)}`)
+      }
+    />
+  )
+}
+
+/** Valida el identificador antes de mostrar el control de riego. */
+export function RutaControlRiego() {
+  const navegar = useNavigate()
+  const { invernaderoId } = useParams()
+  return esIdInvernadero(invernaderoId)
+    ? <ControlRiego key={invernaderoId} id={invernaderoId} onVolver={() => navegar(`/invernaderos/${encodeURIComponent(invernaderoId)}`)} />
+    : <NoEncontrada />
+}
+
+export function RutaNoEncontrada() {
+  return <NoEncontrada />
+}
 
 /** Perfil protegido con datos de la sesión; el cierre solo navega al acceso tras revocar la cookie. */
 export function RutaPerfil() {
@@ -173,4 +231,46 @@ export function RutaPerfil() {
     await cerrarSesion()
     navegar('/login', { replace: true })
   }} />
+}
+
+export function RutaAlertas() {
+  const navegar = useNavigate()
+  return (
+    <Alertas
+      onAbrirAlerta={(id) => navegar(`/alertas/${encodeURIComponent(id)}`)}
+      onInicio={() => navegar('/invernaderos')}
+      onConfigurar={() => navegar('/alertas/configuracion')}
+      onPerfil={() => navegar('/perfil')}
+    />
+  )
+}
+
+export function RutaDetalleAlerta() {
+  const navegar = useNavigate()
+  const { alertaId } = useParams()
+  const alerta = alertasEjemplo.find((item) => item.id === alertaId)
+
+  if (!alerta) return <NoEncontrada />
+
+  return (
+    <DetalleAlerta
+      alerta={alerta}
+      onVolver={() => navegar('/alertas')}
+      onInicio={() => navegar('/invernaderos')}
+      onConfigurar={() => navegar('/alertas/configuracion')}
+      onPerfil={() => navegar('/perfil')}
+    />
+  )
+}
+
+export function RutaConfiguracionAlertas() {
+  const navegar = useNavigate()
+
+  return (
+    <ConfiguracionAlertas
+      onVolver={() => navegar('/alertas')}
+      onInicio={() => navegar('/invernaderos')}
+      onPerfil={() => navegar('/perfil')}
+    />
+  )
 }
