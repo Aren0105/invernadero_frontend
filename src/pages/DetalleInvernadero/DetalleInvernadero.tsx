@@ -18,12 +18,14 @@ type DetalleInvernaderoProps = {
   recienCreado?: boolean
   onControlRiego?: () => void
   onHistorialRiego?: () => void
+  onAlertas: () => void
+  onConfiguracionAlertas: () => void
 }
 
 const estiloEnlace = 'flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-[#D8E1DA] bg-white px-4 py-3 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#47885C] disabled:cursor-default'
 
 /** Consulta el registro real y permite retomar el equipo; las mediciones y el riego conservan sus integraciones independientes. */
-export default function DetalleInvernadero({ id, onVolver, onPerfil, onMediciones, onConfigurar, onEditar, recienCreado, onControlRiego, onHistorialRiego }: DetalleInvernaderoProps) {
+ export default function DetalleInvernadero({ id, onVolver, onPerfil, onMediciones, onConfigurar, onEditar, recienCreado, onControlRiego, onHistorialRiego, onAlertas, onConfiguracionAlertas }: DetalleInvernaderoProps) {
   const { datos, error, cargando, recargar } = useDetalleInvernadero(id)
   const invernadero = datos?.invernadero
   const area = invernadero?.area != null ? Number(invernadero.area) : null
@@ -112,10 +114,19 @@ export default function DetalleInvernadero({ id, onVolver, onPerfil, onMedicione
         </>}
       </main>
 
-      <NavegacionPrincipal activa="inicio" opciones={opcionesNavegacion.map((opcion) => ({
-        ...opcion,
-        onClick: opcion.id === 'inicio' ? onVolver : opcion.id === 'perfil' ? onPerfil : undefined,
-      }))} />
+
+      <NavegacionPrincipal
+        activa="inicio"
+        opciones={opcionesNavegacion.map((opcion) => ({
+          ...opcion,
+          onClick:
+            opcion.id === 'inicio' ? onVolver :
+            opcion.id === 'perfil' ? onPerfil :
+            opcion.id === 'notificaciones' ? onAlertas :
+            opcion.id === 'configuracion' ? onConfiguracionAlertas :
+            undefined,
+        }))}
+      />
     </div>
   )
 }
