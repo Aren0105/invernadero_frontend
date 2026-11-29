@@ -6,6 +6,7 @@ import Tarjeta from '../../components/ui/Tarjeta'
 import { Texto, Titulo } from '../../components/ui/Tipografia'
 import { nombresEstado } from '../../types/invernaderos'
 import { useDetalleInvernadero } from './useDetalleInvernadero'
+import SeccionEquipo from './components/SeccionEquipo'
 
 type DetalleInvernaderoProps = {
   id: string
@@ -24,7 +25,7 @@ type DetalleInvernaderoProps = {
 const estiloEnlace = 'flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-[#D8E1DA] bg-white px-4 py-3 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#47885C] disabled:cursor-default'
 
 /** Consulta el registro real y permite retomar el equipo; las mediciones y el riego conservan sus integraciones independientes. */
- export default function DetalleInvernadero({ id, onVolver, onPerfil, onMediciones, recienCreado, onControlRiego, onHistorialRiego, onAlertas, onConfiguracionAlertas }: DetalleInvernaderoProps) {
+ export default function DetalleInvernadero({ id, onVolver, onPerfil, onMediciones, onConfigurar, recienCreado, onControlRiego, onHistorialRiego, onAlertas, onConfiguracionAlertas }: DetalleInvernaderoProps) {
   const { datos, error, cargando, recargar } = useDetalleInvernadero(id)
   const invernadero = datos?.invernadero
   const area = invernadero?.area != null ? Number(invernadero.area) : null
@@ -109,6 +110,9 @@ const estiloEnlace = 'flex min-h-14 w-full items-center justify-between gap-3 ro
             {invernadero?.descripcion && <div><dt className="text-[#64766A]">Descripción</dt><dd className="mt-1 whitespace-pre-line break-words">{invernadero.descripcion}</dd></div>}
           </Tarjeta>
         </section>
+
+        {invernadero?.rol === 'ADMIN' && <SeccionEquipo equipo={datos.equipo} error={datos.errorEquipo} onConfigurar={onConfigurar} />}
+        
         </>}
       </main>
 
