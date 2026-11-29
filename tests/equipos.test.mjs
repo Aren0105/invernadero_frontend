@@ -17,31 +17,31 @@ test('Registro y aprovisionamiento con el contrato real de la API', async (t) =>
   const { crearServicioInvernaderos } = await servidor.ssrLoadModule('/src/services/invernaderos.ts')
   const { validarInvernadero, datosCrearInvernadero } = await servidor.ssrLoadModule('/src/utils/invernaderos.ts')
   const { credencialVigente } = await servidor.ssrLoadModule('/src/types/equipos.ts')
-  const formulario = { nombre: ' Norte ', ubicacion: ' Lima ', largo: '10', ancho: '5.25', alto: '', descripcion: 'Sector de riego' }
+  const formulario = { nombre: ' Norte ', ubicacion: ' Lima ', cultivo: 'Tomate', dimension: '52.5', descripcion: 'Sector de riego' }
 
-  await t.test('valida campos obligatorios y dimensiones separadas sin incluir área ni equipo', () => {
+  await t.test('valida campos obligatorios y área sin incluir equipo', () => {
     assert.deepEqual(validarInvernadero(formulario), {})
-    assert.deepEqual(datosCrearInvernadero(formulario), { name: 'Norte', location: 'Lima', length: 10, width: 5.25, description: 'Sector de riego' })
-    const errores = validarInvernadero({ ...formulario, nombre: ' ', ubicacion: '', largo: '0', ancho: '1.001', alto: '1000000' })
-    assert.deepEqual(Object.keys(errores), ['nombre', 'ubicacion', 'largo', 'ancho', 'alto'])
+    assert.deepEqual(datosCrearInvernadero(formulario), { name: 'Norte', location: 'Lima', crop: 'Tomate', area: 52.5, description: 'Sector de riego' })
+    const errores = validarInvernadero({ ...formulario, nombre: ' ', ubicacion: '', cultivo: '', dimension: '0' })
+    assert.deepEqual(Object.keys(errores), ['nombre', 'ubicacion', 'cultivo', 'dimension'])
   })
 
   await t.test('respeta límites, opcionales y Unicode sin truncar el texto', () => {
-    assert.deepEqual(validarInvernadero({ ...formulario, nombre: '🌱'.repeat(100), ubicacion: 'a'.repeat(200), largo: '0.01', ancho: '999999.99', alto: '2.25', descripcion: '🌱'.repeat(500) }), {})
+    assert.deepEqual(validarInvernadero({ ...formulario, nombre: '🌱'.repeat(100), ubicacion: 'a'.repeat(200), dimension: '0.01', descripcion: '🌱'.repeat(500) }), {})
     assert.ok(validarInvernadero({ ...formulario, nombre: 'a'.repeat(101), descripcion: 'a'.repeat(501) }).descripcion)
-    for (const valor of ['', '-1', 'NaN', 'Infinity', '1.234', '1000000']) assert.ok(validarInvernadero({ ...formulario, largo: valor }).largo)
-    assert.deepEqual(datosCrearInvernadero({ ...formulario, alto: '3', descripcion: '' }), { name: 'Norte', location: 'Lima', length: 10, width: 5.25, height: 3 })
+    for (const valor of ['', '-1', 'NaN', 'Infinity', '1.234', '1000000']) assert.ok(validarInvernadero({ ...formulario, dimension: valor }).dimension)
+    assert.deepEqual(datosCrearInvernadero({ ...formulario, dimension: '999999.99', descripcion: '' }), { name: 'Norte', location: 'Lima', crop: 'Tomate', area: 999999.99 })
   })
 
-  await t.test('crea el invernadero solo y conserva sus dimensiones públicas', async () => {
+  await t.test('crea el invernadero solo y conserva su área pública', async () => {
     const servicio = crearServicioInvernaderos(async (ruta, opciones) => {
       assert.equal(ruta, '/greenhouses')
       assert.equal(opciones.method, 'POST')
       assert.deepEqual(JSON.parse(opciones.body), datosCrearInvernadero(formulario))
-      return json({ id: '3', name: 'Norte', location: 'Lima', length: '10.00', width: '5.25', height: null, status: 'Activo', operationMode: 'Manual', role: 'ADMIN', description: 'Sector de riego' }, 201)
+      return json({ id: '3', name: 'Norte', location: 'Lima', crop: 'Tomate', area: '52.50', status: 'Activo', operationMode: 'Manual', role: 'ADMIN', description: 'Sector de riego' }, 201)
     })
     const dato = await servicio.crear(datosCrearInvernadero(formulario))
-    assert.equal(dato.largo, '10.00')
+    assert.equal(dato.area, '52.50')
     assert.equal(dato.modoOperacion, 'Manual')
   })
 
