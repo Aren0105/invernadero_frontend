@@ -1,59 +1,9 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ArrowRight, Bell, CircleAlert, CircleCheck, Settings } from 'lucide-react'
 import NavegacionPrincipal from '../components/NavegacionPrincipal'
 import { opcionesNavegacion } from '../config/navegacion'
-
-export type Alerta = {
-  id: string
-  titulo: string
-  invernadero: string
-  sensor: string
-  valor: string
-  umbral: string
-  fecha: string
-  estado: 'Activa' | 'Resuelta'
-  nivel: 'Alta' | 'Media' | 'Informativa'
-  descripcion: string
-}
-
-export const alertasEjemplo: Alerta[] = [
-  {
-    id: 'temperatura-alta',
-    titulo: 'Temperatura por encima del límite',
-    invernadero: 'Invernadero Norte',
-    sensor: 'Temperatura',
-    valor: '34 °C',
-    umbral: '30 °C',
-    fecha: '26 nov, 14:35',
-    estado: 'Activa',
-    nivel: 'Alta',
-    descripcion: 'La última lectura de temperatura superó el límite configurado.',
-  },
-  {
-    id: 'humedad-suelo',
-    titulo: 'Humedad del suelo baja',
-    invernadero: 'Invernadero Norte',
-    sensor: 'Humedad del suelo',
-    valor: '28 %',
-    umbral: '35 %',
-    fecha: '26 nov, 13:50',
-    estado: 'Activa',
-    nivel: 'Media',
-    descripcion: 'La humedad del suelo está por debajo del límite configurado.',
-  },
-  {
-    id: 'nivel-agua-restablecido',
-    titulo: 'Nivel de agua restablecido',
-    invernadero: 'Invernadero Sur',
-    sensor: 'Nivel de agua',
-    valor: '62 %',
-    umbral: '20 %',
-    fecha: '25 nov, 18:10',
-    estado: 'Resuelta',
-    nivel: 'Informativa',
-    descripcion: 'El nivel de agua volvió a estar dentro del rango configurado.',
-  },
-]
+import { useConsulta } from '../hooks/useConsulta'
+import { servicioNotificaciones, suscribirNotificacionesEnVivo, type EstadoCanalNotificaciones } from '../services/notificaciones'
 
 type Props = {
   onAbrirAlerta: (id: string) => void
@@ -64,9 +14,16 @@ type Props = {
 
 export default function Alertas({ onAbrirAlerta, onInicio, onConfigurar, onPerfil }: Props) {
   const [filtro, setFiltro] = useState<'Todas' | 'Activas' | 'Resueltas'>('Todas')
+  const [estadoCanal, setEstadoCanal] = useState<EstadoCanalNotificaciones>('conectando')
+  // La consulta protegida usa el endpoint del servidor en lugar de las alertas ilustrativas.
+  const consultar = useCallback((signal: AbortSignal) => servicioNotificaciones.listar(signal), [])
+  const { datos, error, cargando, recargar } = useConsulta(consultar)
+  // Mantiene la lista sincronizada con eventos del servidor y libera el socket al salir.
+  useEffect(() => suscribirNotificacionesEnVivo(recargar, setEstadoCanal), [recargar])
+  const alertas = datos?.items ?? []
   const visibles = filtro === 'Todas'
-    ? alertasEjemplo
-    : alertasEjemplo.filter((alerta) => alerta.estado === (filtro === 'Activas' ? 'Activa' : 'Resuelta'))
+    ? alertas
+    : alertas.filter((alerta) => filtro === 'Activas' ? alerta.estado !== 'Resuelta' : alerta.estado === 'Resuelta')
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#F5F8F5] text-[#233D32]">
@@ -81,21 +38,24 @@ export default function Alertas({ onAbrirAlerta, onInicio, onConfigurar, onPerfi
       </header>
 
       <main className="flex-1 space-y-5 px-5 py-5">
-        <aside className="rounded-xl bg-[#E8F3EC] p-4 text-sm text-[#52675A]">
-          <p className="font-semibold">Datos de ejemplo</p>
-          <p className="mt-1 text-xs">Estas alertas son ilustrativas y no provienen de tus sensores ni del servidor.</p>
-        </aside>
-
         <section aria-label="Resumen de alertas" className="grid grid-cols-2 gap-3">
           <article className="flex items-center gap-3 rounded-2xl border border-[#D8E1DA] bg-white p-4">
             <CircleAlert className="h-6 w-6 shrink-0 text-red-700" aria-hidden="true" />
-            <div><p className="text-xs text-[#64766A]">Activas</p><p className="mt-1 text-2xl font-semibold">{alertasEjemplo.filter((alerta) => alerta.estado === 'Activa').length}</p></div>
+            <div><p className="text-xs text-[#64766A]">Activas</p><p className="mt-1 text-2xl font-semibold">{(datos?.summary.pending ?? 0) + (datos?.summary.attended ?? 0)}</p></div>
           </article>
           <article className="flex items-center gap-3 rounded-2xl border border-[#D8E1DA] bg-white p-4">
             <CircleCheck className="h-6 w-6 shrink-0 text-[#47885C]" aria-hidden="true" />
-            <div><p className="text-xs text-[#64766A]">Resueltas</p><p className="mt-1 text-2xl font-semibold">{alertasEjemplo.filter((alerta) => alerta.estado === 'Resuelta').length}</p></div>
+            <div><p className="text-xs text-[#64766A]">Resueltas</p><p className="mt-1 text-2xl font-semibold">{datos?.summary.resolved ?? 0}</p></div>
           </article>
         </section>
+        {/* Informa si la pantalla está recibiendo actualizaciones o reintentando el canal en vivo. */}
+        <p role="status" className="text-xs text-[#64766A]">
+          {estadoCanal === 'conectado' ? 'Actualizaciones en tiempo real activas.'
+            : estadoCanal === 'reconectando' ? 'Reconectando a las notificaciones en tiempo real…'
+              : estadoCanal === 'error' ? 'No se pudo conectar al canal en tiempo real. Se reintentará.'
+                : estadoCanal === 'desconectado' ? 'Canal de notificaciones desconectado.'
+                  : 'Conectando a las notificaciones en tiempo real…'}
+        </p>
 
         <div role="group" aria-label="Filtrar alertas" className="flex gap-2">
           {(['Todas', 'Activas', 'Resueltas'] as const).map((opcion) => (
@@ -107,6 +67,8 @@ export default function Alertas({ onAbrirAlerta, onInicio, onConfigurar, onPerfi
         </div>
 
         <section aria-label="Listado de alertas" className="space-y-3">
+          {cargando && !datos && <p role="status" className="py-10 text-center text-sm text-[#64766A]">Cargando notificaciones...</p>}
+          {error && <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700"><p>{error}</p><button type="button" onClick={recargar} className="mt-2 font-semibold underline">Reintentar</button></div>}
           {visibles.map((alerta) => (
             <button key={alerta.id} type="button" onClick={() => onAbrirAlerta(alerta.id)}
               className="flex w-full items-start gap-3 rounded-2xl border border-[#D8E1DA] bg-white p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#47885C]">
@@ -120,13 +82,13 @@ export default function Alertas({ onAbrirAlerta, onInicio, onConfigurar, onPerfi
                 </span>
                 <span className="mt-1 block text-xs text-[#64766A]">{alerta.invernadero} · {alerta.sensor}</span>
                 <span className="mt-3 flex items-center justify-between gap-2">
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${alerta.estado === 'Activa' ? 'bg-red-50 text-red-700' : 'bg-[#E6F3E9] text-[#2F704B]'}`}>{alerta.estado}</span>
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${alerta.estado === 'Resuelta' ? 'bg-[#E6F3E9] text-[#2F704B]' : 'bg-red-50 text-red-700'}`}>{alerta.estado}</span>
                   <span className="text-xs text-[#64766A]">{alerta.fecha}</span>
                 </span>
               </span>
             </button>
           ))}
-          {!visibles.length && <p role="status" className="py-10 text-center text-sm text-[#64766A]">No hay alertas en esta categoría.</p>}
+          {!cargando && !error && !visibles.length && <p role="status" className="py-10 text-center text-sm text-[#64766A]">No hay alertas en esta categoría.</p>}
         </section>
       </main>
 

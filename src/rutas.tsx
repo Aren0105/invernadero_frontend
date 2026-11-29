@@ -16,7 +16,7 @@ import MonitoreoMediciones from './pages/MonitoreoMediciones'
 import MonitoreoTiempoReal from './pages/MonitoreoTiempoReal'
 import HistorialRiego from './pages/HistorialRiego'
 import ControlRiego from './pages/ControlRiego'
-import Alertas, { alertasEjemplo } from './pages/Alertas'
+import Alertas from './pages/Alertas'
 import DetalleAlerta from './pages/DetalleAlerta'
 import ConfiguracionAlertas from './pages/ConfiguracionAlertas'
 
@@ -194,13 +194,12 @@ export function RutaAlertas() {
 export function RutaDetalleAlerta() {
   const navegar = useNavigate()
   const { alertaId } = useParams()
-  const alerta = alertasEjemplo.find((item) => item.id === alertaId)
-
-  if (!alerta) return <NoEncontrada />
+  // El componente consulta GET /notifications/:id y maneja los errores del recurso.
+  if (!alertaId || !/^[1-9]\d{0,18}$/.test(alertaId)) return <NoEncontrada />
 
   return (
     <DetalleAlerta
-      alerta={alerta}
+      id={alertaId}
       onVolver={() => navegar('/alertas')}
       onInicio={() => navegar('/invernaderos')}
       onConfigurar={() => navegar('/alertas/configuracion')}
