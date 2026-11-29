@@ -26,7 +26,7 @@ test('Control de riego', async (t) => {
         let llamadas = 0
         const servicio = crearServicioRiego(async () => { llamadas++; return Response.json(estado()) })
         await assert.rejects(async () => servicio.consultar('../perfil'), /identificador/)
-        for (const minutos of [0, -1, 1.5, NaN]) await assert.rejects(async () => servicio.iniciar('7', minutos), /duración/)
+        await assert.rejects(async () => servicio.iniciar('../perfil'), /identificador/)
         assert.equal(llamadas, 0)
     })
 
@@ -40,12 +40,12 @@ test('Control de riego', async (t) => {
         const servicio = crearServicioRiego(async (ruta, opciones) => {
             assert.equal(ruta, '/greenhouses/7/irrigation/start')
             assert.equal(opciones.method, 'POST')
-            assert.deepEqual(JSON.parse(opciones.body), { durationMinutes: 15 })
+            assert.deepEqual(JSON.parse(opciones.body), {})
             return Response.json(estado({ pumpStatus: 'Encendida', endsAt: '2030-01-01T00:00:00.000Z' }))
         })
-        assert.equal((await servicio.iniciar('7', 15)).bomba, 'Encendida')
+        assert.equal((await servicio.iniciar('7')).bomba, 'Encendida')
         const sinConfirmar = crearServicioRiego(async () => Response.json(estado()))
-        await assert.rejects(sinConfirmar.iniciar('7', 15), (error) => error.resultado === 'confirmada')
+        await assert.rejects(sinConfirmar.iniciar('7'), (error) => error.resultado === 'confirmada')
     })
 
     await t.test('detiene el riego y exige la bomba apagada', async () => {
@@ -80,7 +80,7 @@ test('Control de riego', async (t) => {
         for (const responder of [() => { throw new TypeError('Red caída') }, () => new Response(null, { status: 500 })]) {
             let llamadas = 0
             const servicio = crearServicioRiego(async () => { llamadas++; return responder() })
-            await assert.rejects(servicio.iniciar('7', 5), (error) => error.resultado === 'incierta')
+            await assert.rejects(servicio.iniciar('7'), (error) => error.resultado === 'incierta')
             await assert.rejects(servicio.detener('7'), (error) => error.resultado === 'incierta')
             assert.equal(llamadas, 2)
         }
@@ -88,9 +88,9 @@ test('Control de riego', async (t) => {
 
     await t.test('muestra solo los mensajes de rechazo públicos conocidos', async () => {
         const conocido = crearServicioRiego(async () => Response.json({ message: 'Controlador desconectado, no se puede enviar la orden' }, { status: 409 }))
-        await assert.rejects(conocido.iniciar('7', 5), (error) => error.message === 'Controlador desconectado, no se puede enviar la orden' && error.resultado === 'rechazada')
+        await assert.rejects(conocido.iniciar('7'), (error) => error.message === 'Controlador desconectado, no se puede enviar la orden' && error.resultado === 'rechazada')
         const interno = crearServicioRiego(async () => Response.json({ message: 'stack interno' }, { status: 409 }))
-        await assert.rejects(interno.iniciar('7', 5), (error) => !error.message.includes('interno'))
+        await assert.rejects(interno.iniciar('7'), (error) => !error.message.includes('interno'))
     })
 
     await t.test('valida duración: obligatoria, entera, positiva y dentro del máximo', () => {

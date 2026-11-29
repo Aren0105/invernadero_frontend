@@ -14,6 +14,9 @@ type Props = {
     accion: Accion | null
     onGuardar: (config: ConfigAutomatica) => Promise<boolean>
     onCancelarAuto: () => void
+    /** Hay un riego manual en curso: no se puede guardar ni editar la configuración automática. */
+    hayConflicto: boolean
+    onConflicto: () => void
 }
 
 const estiloCancelar = 'flex min-h-12 w-full items-center justify-center rounded-full border border-red-300 px-4 py-3 text-sm font-semibold text-red-700 disabled:cursor-not-allowed disabled:opacity-50'
@@ -21,7 +24,7 @@ const estiloCancelar = 'flex min-h-12 w-full items-center justify-center rounded
 /** Sin configuración muestra el formulario (pantalla 7); con configuración la muestra en lectura con Editar y Cancelar (pantalla 8).
  * El padre usa `key` según la configuración guardada para reiniciar los valores al cambiarla.
  */
-export default function RiegoAutomatico({ config, bloqueado, accion, onGuardar, onCancelarAuto }: Props) {
+export default function RiegoAutomatico({ config, bloqueado, accion, onGuardar, onCancelarAuto, hayConflicto, onConflicto }: Props) {
     const [editando, setEditando] = useState(config === null)
     const [humedad, setHumedad] = useState(config ? String(config.humedadMinima) : '')
     const [duracion, setDuracion] = useState(config ? String(config.duracionMinutos) : '')
@@ -31,6 +34,7 @@ export default function RiegoAutomatico({ config, bloqueado, accion, onGuardar, 
     function enviar(evento: FormEvent<HTMLFormElement>) {
         evento.preventDefault()
         if (bloqueado || ocupado) return
+        if (hayConflicto) { onConflicto(); return }
         const nuevos = validarAutomatico(humedad, duracion)
         setErrores(nuevos)
         if (Object.keys(nuevos).length) { enfocarPrimerError(evento.currentTarget, { ...(nuevos.humedad ? { humedad: nuevos.humedad } : {}), ...(nuevos.duracion ? { duracion: nuevos.duracion } : {}) }); return }
@@ -52,7 +56,7 @@ export default function RiegoAutomatico({ config, bloqueado, accion, onGuardar, 
                 <div className="flex justify-between gap-4"><dt className="text-[#64766A]">Duración del riego</dt><dd className="font-semibold">{config.duracionMinutos} min</dd></div>
             </Tarjeta>
             <Texto className="text-xs text-[#64766A]">Riego automático activo: se regará cuando la humedad del suelo baje de {config.humedadMinima} %.</Texto>
-            <Boton type="button" variante="verde" disabled={bloqueado || ocupado} onClick={() => setEditando(true)} className="disabled:cursor-not-allowed disabled:opacity-50">Editar configuración</Boton>
+            <Boton type="button" variante="verde" disabled={bloqueado || ocupado} onClick={() => { if (hayConflicto) onConflicto(); else setEditando(true) }} className="disabled:cursor-not-allowed disabled:opacity-50">Editar configuración</Boton>
             <Boton type="button" disabled={ocupado} onClick={onCancelarAuto} className={estiloCancelar}>Cancelar riego automático</Boton>
         </div>
     }
