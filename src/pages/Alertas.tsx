@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, Bell, CircleAlert, CircleCheck, House, Settings, User } from 'lucide-react'
+import { ArrowRight, Bell, CircleAlert, CircleCheck, House, Settings, User } from 'lucide-react'
 
 export type Alerta = {
   id: string
