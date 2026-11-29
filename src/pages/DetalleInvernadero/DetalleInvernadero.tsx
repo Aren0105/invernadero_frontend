@@ -110,9 +110,6 @@ const estiloEnlace = 'flex min-h-14 w-full items-center justify-between gap-3 ro
             {invernadero?.descripcion && <div><dt className="text-[#64766A]">Descripción</dt><dd className="mt-1 whitespace-pre-line break-words">{invernadero.descripcion}</dd></div>}
           </Tarjeta>
         </section>
-
-        {invernadero?.rol === 'ADMIN' && <Boton type="button" onClick={onEditar} className={estiloEnlace}>Editar invernadero <ArrowRight className="h-5 w-5" aria-hidden="true" /></Boton>}
-        {invernadero?.rol === 'ADMIN' && <SeccionEquipo equipo={datos.equipo} error={datos.errorEquipo} onConfigurar={onConfigurar} />}
         </>}
       </main>
 
