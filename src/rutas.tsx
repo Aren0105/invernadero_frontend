@@ -1,3 +1,4 @@
+
 import { cerrarSesion } from './services/api'
 import Perfil from './pages/Perfil'
 import NoEncontrada from './pages/NoEncontrada'
@@ -9,6 +10,8 @@ import MisInvernaderos from './pages/MisInvernaderos'
 import RegistrarInvernadero from './pages/RegistrarInvernadero'
 import EditarInvernadero from './pages/EditarInvernadero'
 import ConfigurarEquipo from './pages/ConfigurarEquipo'
+import GestionSensores from './pages/GestionSensores'
+import ConexionControlador from './pages/ConexionControlador'
 import { esIdInvernadero } from './types/invernaderos'
 import { tiposSensor, type TipoSensor } from './types/equipos'
 import DetalleInvernadero from './pages/DetalleInvernadero'
@@ -51,7 +54,6 @@ export function RutaRegistroUsuario() {
     : <RegistroUsuario onVolver={() => navegar('/login')} onRegistrado={() => navegar('/invernaderos', { replace: true })} />
 }
 
-
 export function RutaInvernaderos() {
   const navegar = useNavigate()
 
@@ -66,7 +68,6 @@ export function RutaInvernaderos() {
     />
   )
 }
-
 
 /** Crear un invernadero exige sesión; el servidor asigna ADMIN al creador en ese recurso. */
 export function RutaRegistroInvernadero() {
@@ -84,7 +85,6 @@ export function RutaEditarInvernadero() {
     : <NoEncontrada />
 }
 
-
 export function RutaDetalle() {
   const navegar = useNavigate()
   const { invernaderoId } = useParams()
@@ -99,6 +99,8 @@ export function RutaDetalle() {
         onVolver={() => navegar('/invernaderos')}
         onMediciones={() => navegar('mediciones')}
         onConfigurar={() => navegar('equipo')}
+        onSensores={() => navegar('equipo/sensores')}
+        onConexion={() => navegar('equipo/conexion')}
         onEditar={() => navegar('editar')}
         onHistorialRiego={() => navegar('historial-riego')}
         onControlRiego={() => navegar('riego')}
@@ -108,14 +110,66 @@ export function RutaDetalle() {
     : <NoEncontrada />
 }
 
+/** Construye las rutas de navegación compartidas entre las tres pantallas de equipo. */
+function rutasEquipo(invernaderoId: string) {
+  const base = `/invernaderos/${encodeURIComponent(invernaderoId)}`
+  return {
+    detalle: base,
+    controlador: `${base}/equipo`,
+    sensores: `${base}/equipo/sensores`,
+    conexion: `${base}/equipo/conexion`,
+  }
+}
 
-/** La página verifica el rol actual con el servidor antes de consultar recursos administrativos del equipo. */
+/** Pantalla 1: Asociar controlador al invernadero y crear su token de conexión. */
 export function RutaConfigurarEquipo() {
   const navegar = useNavigate()
   const { invernaderoId } = useParams()
-  return esIdInvernadero(invernaderoId)
-    ? <ConfigurarEquipo key={invernaderoId} id={invernaderoId} onVolver={() => navegar(`/invernaderos/${encodeURIComponent(invernaderoId)}`)} />
-    : <NoEncontrada />
+  if (!esIdInvernadero(invernaderoId)) return <NoEncontrada />
+  const rutas = rutasEquipo(invernaderoId)
+  return (
+    <ConfigurarEquipo
+      key={invernaderoId}
+      id={invernaderoId}
+      onVolver={() => navegar(rutas.detalle)}
+      onIrSensores={() => navegar(rutas.sensores)}
+      onIrConexion={() => navegar(rutas.conexion)}
+    />
+  )
+}
+
+/** Pantalla 2: Gestión y asociación de sensores al controlador del invernadero. */
+export function RutaGestionSensores() {
+  const navegar = useNavigate()
+  const { invernaderoId } = useParams()
+  if (!esIdInvernadero(invernaderoId)) return <NoEncontrada />
+  const rutas = rutasEquipo(invernaderoId)
+  return (
+    <GestionSensores
+      key={invernaderoId}
+      id={invernaderoId}
+      onVolver={() => navegar(rutas.detalle)}
+      onIrControlador={() => navegar(rutas.controlador)}
+      onIrConexion={() => navegar(rutas.conexion)}
+    />
+  )
+}
+
+/** Pantalla 3: Prueba de conexión, parámetros del firmware y activación del controlador. */
+export function RutaConexionControlador() {
+  const navegar = useNavigate()
+  const { invernaderoId } = useParams()
+  if (!esIdInvernadero(invernaderoId)) return <NoEncontrada />
+  const rutas = rutasEquipo(invernaderoId)
+  return (
+    <ConexionControlador
+      key={invernaderoId}
+      id={invernaderoId}
+      onVolver={() => navegar(rutas.detalle)}
+      onIrControlador={() => navegar(rutas.controlador)}
+      onIrSensores={() => navegar(rutas.sensores)}
+    />
+  )
 }
 
 export function RutaMediciones() {
@@ -135,6 +189,7 @@ export function RutaTiempoReal() {
   if (!tiposSensor.includes(tipo as TipoSensor)) return <Navigate to={mediciones} replace />
   return <MonitoreoTiempoReal key={`${invernaderoId}:${tipo}`} id={invernaderoId} tipo={tipo as TipoSensor} onVolver={() => navegar(mediciones)} />
 }
+
 export function RutaHistorialRiego() {
   const navegar = useNavigate()
   const { invernaderoId } = useParams()
@@ -163,9 +218,9 @@ export function RutaControlRiego() {
     : <NoEncontrada />
 }
 
-
-
-export function RutaNoEncontrada() { return <NoEncontrada /> }
+export function RutaNoEncontrada() {
+  return <NoEncontrada />
+}
 
 /** Perfil protegido con datos de la sesión; el cierre solo navega al acceso tras revocar la cookie. */
 export function RutaPerfil() {
@@ -190,7 +245,6 @@ export function RutaAlertas() {
   )
 }
 
-
 export function RutaDetalleAlerta() {
   const navegar = useNavigate()
   const { alertaId } = useParams()
@@ -208,8 +262,6 @@ export function RutaDetalleAlerta() {
     />
   )
 }
-
-
 
 export function RutaConfiguracionAlertas() {
   const navegar = useNavigate()

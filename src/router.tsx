@@ -4,7 +4,8 @@ import App from './App'
 import {
   RutaProtegida, RutaLogin, RutaRegistroUsuario,
   RutaInvernaderos, RutaRegistroInvernadero, RutaDetalle, RutaMediciones,
-  RutaTiempoReal, RutaNoEncontrada, RutaPerfil, RutaEditarInvernadero, RutaConfigurarEquipo,
+  RutaTiempoReal, RutaNoEncontrada, RutaPerfil, RutaEditarInvernadero,
+  RutaConfigurarEquipo, RutaGestionSensores, RutaConexionControlador,
   RutaHistorialRiego, RutaControlRiego,
   RutaAlertas, RutaDetalleAlerta, RutaConfiguracionAlertas,
 } from './rutas'
@@ -24,7 +25,16 @@ export const router = createBrowserRouter([
           { path: 'perfil', Component: RutaPerfil },
           { path: 'invernaderos/nuevo', Component: RutaRegistroInvernadero },
           { path: 'invernaderos/:invernaderoId/editar', Component: RutaEditarInvernadero },
+
+          // Pantalla 1: Asociar controlador y generar token.
           { path: 'invernaderos/:invernaderoId/equipo', Component: RutaConfigurarEquipo },
+
+          // Pantalla 2: Gestión y asociación de sensores.
+          { path: 'invernaderos/:invernaderoId/equipo/sensores', Component: RutaGestionSensores },
+
+          // Pantalla 3: Probar conexión del controlador.
+          { path: 'invernaderos/:invernaderoId/equipo/conexion', Component: RutaConexionControlador },
+
           { path: 'invernaderos/:invernaderoId', Component: RutaDetalle },
           { path: 'invernaderos/:invernaderoId/mediciones', Component: RutaMediciones },
           { path: 'invernaderos/:invernaderoId/historial-riego', Component: RutaHistorialRiego },

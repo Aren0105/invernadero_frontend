@@ -14,6 +14,8 @@ type DetalleInvernaderoProps = {
   onPerfil: () => void
   onMediciones: () => void
   onConfigurar: () => void
+  onSensores?: () => void
+  onConexion?: () => void
   onEditar: () => void
   recienCreado?: boolean
   onControlRiego?: () => void
@@ -25,7 +27,21 @@ type DetalleInvernaderoProps = {
 const estiloEnlace = 'flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-[#D8E1DA] bg-white px-4 py-3 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#47885C] disabled:cursor-default'
 
 /** Consulta el registro real y permite retomar el equipo; las mediciones y el riego conservan sus integraciones independientes. */
- export default function DetalleInvernadero({ id, onVolver, onPerfil, onMediciones, onConfigurar, recienCreado, onControlRiego, onHistorialRiego, onAlertas, onConfiguracionAlertas }: DetalleInvernaderoProps) {
+export default function DetalleInvernadero({
+  id,
+  onVolver,
+  onPerfil,
+  onMediciones,
+  onConfigurar,
+  onSensores,
+  onConexion,
+  recienCreado,
+  onControlRiego,
+  onHistorialRiego,
+  onAlertas,
+  onConfiguracionAlertas,
+}: DetalleInvernaderoProps) {
+
   const { datos, error, cargando, recargar } = useDetalleInvernadero(id)
   const invernadero = datos?.invernadero
   const area = invernadero?.area != null ? Number(invernadero.area) : null
@@ -53,6 +69,16 @@ const estiloEnlace = 'flex min-h-14 w-full items-center justify-between gap-3 ro
         {datos && <>
         {recienCreado && <Tarjeta variante="aviso"><Texto role="status">Invernadero creado. Puedes configurar su controlador ahora o más adelante.</Texto></Tarjeta>}
 
+        {/* Solo los administradores ven los accesos de configuración del equipo */}
+{invernadero?.rol === 'ADMIN' && (
+  <SeccionEquipo
+    equipo={datos.equipo}
+    error={datos.errorEquipo}
+    onConfigurar={onConfigurar}
+    onSensores={onSensores}
+    onConexion={onConexion}
+  />
+)}
         <section aria-labelledby="estado-actual">
           <Titulo nivel={2} id="estado-actual" variante="seccion">ESTADO ACTUAL</Titulo>
           <div className="grid grid-cols-3 gap-2">
@@ -110,9 +136,6 @@ const estiloEnlace = 'flex min-h-14 w-full items-center justify-between gap-3 ro
             {invernadero?.descripcion && <div><dt className="text-[#64766A]">Descripción</dt><dd className="mt-1 whitespace-pre-line break-words">{invernadero.descripcion}</dd></div>}
           </Tarjeta>
         </section>
-
-        {invernadero?.rol === 'ADMIN' && <SeccionEquipo equipo={datos.equipo} error={datos.errorEquipo} onConfigurar={onConfigurar} />}
-        
         </>}
       </main>
 
