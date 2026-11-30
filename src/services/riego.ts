@@ -1,129 +1,156 @@
 import { peticionApi } from './api'
 import { esIdInvernadero } from '../types/invernaderos'
-import { cuerpoJson, objeto, solicitarApi, type TransporteApi } from './contratoApi'
-import type { ConfigAutomatica, EstadoRiego } from '../types/riego'
+import { cuerpoJson, ErrorOperacion, objeto, solicitarApi, type TransporteApi } from './contratoApi'
+import {
+    estadosOperacion, type ConfigAutomatica, type EstadoOperacion, type EstadoRiego, type ModoRiego, type OperacionRiego, type ValoresAutomatico,
+} from '../types/riego'
+import { duracionMaxima } from '../utils/riego'
 
-/** Mensajes de rechazo del servidor que pueden mostrarse tal cual a la persona. */
-const mensajesPublicos = [
-    'Controlador desconectado, no se puede enviar la orden',
-    'Invernadero en mantenimiento/desactivado',
-    'El riego ya está en curso',
-    'Hay un riego automático activo',
-    'Hay un riego manual en curso',
-] as const
+/** Mensajes propios para los rechazos que el servidor responde con un código y un texto interno. */
+const mensajesInicio = {
+    403: 'Solo un administrador del invernadero puede operar el riego.',
+    409: 'No se pudo iniciar: revisa que el invernadero esté activo y en modo manual, que el controlador esté habilitado y que no haya otro riego abierto.',
+    503: 'El controlador no está conectado. No se envió la orden.',
+}
+const mensajesParada = {
+    403: 'Solo un administrador del invernadero puede operar el riego.',
+    404: 'El riego ya no está disponible. Actualiza el estado.',
+    503: 'El controlador no está conectado: no se pudo enviar la parada. El estado físico es desconocido.',
+}
+const mensajesConfiguracion = {
+    403: 'Solo un administrador del invernadero puede configurar el riego automático.',
+    409: 'No se pudo guardar: revisa que el invernadero esté activo, que el controlador esté habilitado, que tenga un sensor de humedad del suelo en % y que no haya un riego abierto.',
+}
+
+function id(valor: unknown): string {
+    if (!esIdInvernadero(valor)) throw new Error('El identificador no es válido.')
+    return valor
+}
 
 /** Acepta números JSON o cadenas decimales (PostgreSQL numeric) y rechaza todo lo demás. */
 function numero(valor: unknown): number {
     const convertido = typeof valor === 'string' && valor.trim() ? Number(valor) : valor
-    if (typeof convertido !== 'number' || !Number.isFinite(convertido)) throw new Error('El servidor devolvió un estado de riego inválido.')
+    if (typeof convertido !== 'number' || !Number.isFinite(convertido)) throw new Error('El servidor devolvió un dato de riego inválido.')
     return convertido
 }
 
-/** Interpreta únicamente el contrato público del estado de riego. */
-function leerRiego(valor: unknown): EstadoRiego {
-    const datos = objeto(valor)
-    if ((datos.pumpStatus !== 'Encendida' && datos.pumpStatus !== 'Apagada') || (datos.operationMode !== 'Manual' && datos.operationMode !== 'Automatico')) {
-        throw new Error('El servidor devolvió un estado de riego inválido.')
-    }
-    let finEn: number | null = null
-    if (datos.endsAt != null) {
-        finEn = typeof datos.endsAt === 'string' ? Date.parse(datos.endsAt) : NaN
-        if (Number.isNaN(finEn)) throw new Error('El servidor devolvió un estado de riego inválido.')
-    }
-    let automatico: ConfigAutomatica | null = null
-    if (datos.autoConfig != null) {
-        const config = objeto(datos.autoConfig)
-        automatico = { humedadMinima: numero(config.minSoilHumidity), duracionMinutos: numero(config.durationMinutes) }
-    }
-    return { bomba: datos.pumpStatus, modo: datos.operationMode, finEn, automatico }
+function modoRiego(valor: unknown): ModoRiego {
+    if (valor !== 'Manual' && valor !== 'Automatico') throw new Error('El modo de riego no es válido.')
+    return valor
 }
 
-/** Separa el contrato HTTP del riego de las páginas y permite sustituir el transporte en las pruebas. */
+function estadoOperacion(valor: unknown): EstadoOperacion {
+    if (!estadosOperacion.includes(valor as EstadoOperacion)) throw new Error('El estado de la operación de riego no es válido.')
+    return valor as EstadoOperacion
+}
+
+/** Toma la ejecución más reciente del historial; null si el invernadero nunca regó. */
+function leerUltimaOperacion(valor: unknown, invernaderoId: string): OperacionRiego | null {
+    const dato = objeto(valor)
+    if (dato.greenhouseId !== invernaderoId || !Array.isArray(dato.items) || dato.items.length > 1) throw new Error('El historial de riegos no corresponde al invernadero.')
+    if (!dato.items.length) return null
+    const fila = objeto(dato.items[0])
+    return { id: id(fila.id), modo: modoRiego(fila.mode), estado: estadoOperacion(fila.status) }
+}
+
+/** Respuesta de iniciar, consultar o detener: no incluye el modo, que conoce quien la solicita. */
+function leerEjecucion(valor: unknown, invernaderoId: string, modo: ModoRiego, requestId?: string): OperacionRiego {
+    const dato = objeto(valor)
+    if (dato.greenhouseId !== invernaderoId || (requestId !== undefined && dato.requestId !== requestId)) throw new Error('La respuesta del servidor no corresponde a la solicitud.')
+    return { id: id(dato.id), modo, estado: estadoOperacion(dato.status) }
+}
+
+function leerAutomatico(valor: unknown, invernaderoId: string): { modo: ModoRiego; automatico: ConfigAutomatica | null } {
+    const dato = objeto(valor)
+    if (dato.greenhouseId !== invernaderoId) throw new Error('La configuración pertenece a otro invernadero.')
+    let automatico: ConfigAutomatica | null = null
+    if (dato.configuration != null) {
+        const config = objeto(dato.configuration)
+        if (typeof config.enabled !== 'boolean' || typeof config.armed !== 'boolean') throw new Error('La configuración de riego no es válida.')
+        automatico = { humedadMinima: numero(config.humidityThreshold), duracionMinutos: numero(config.durationMinutes), habilitada: config.enabled, armada: config.armed }
+    }
+    return { modo: modoRiego(dato.operationMode), automatico }
+}
+
+function leerControladorId(valor: unknown): string | null {
+    const dato = objeto(valor)
+    return dato.controllerId === null ? null : id(dato.controllerId)
+}
+
+/** Sustituye el mensaje genérico de ciertos códigos conservando su resultado y estado HTTP. */
+function conMensajes<T>(promesa: Promise<T>, mensajes: Partial<Record<number, string>>): Promise<T> {
+    return promesa.catch((error: unknown) => {
+        const mensaje = error instanceof ErrorOperacion && error.status != null ? mensajes[error.status] : undefined
+        if (error instanceof ErrorOperacion && mensaje) throw new ErrorOperacion(mensaje, error.resultado, error.status, error)
+        throw error
+    })
+}
+
+/** Contrato de riego: manual por controlador, automático e historial por invernadero. */
 export function crearServicioRiego(enviar: TransporteApi) {
-    function ruta(id: string): string {
-        if (!esIdInvernadero(id)) throw new Error('El identificador del invernadero no es válido.')
-        return `/greenhouses/${id}/irrigation`
+    /** Última ejecución del historial; sirve para saber si la bomba está encendida y qué ejecución detener. */
+    async function consultarOperacion(invernaderoId: string, signal?: AbortSignal): Promise<OperacionRiego | null> {
+        return solicitarApi(enviar, `/greenhouses/${id(invernaderoId)}/irrigation-history?limit=1&page=1`, { signal }, (valor) => leerUltimaOperacion(valor, invernaderoId))
     }
 
-    /** Consulta el estado actual de la bomba, el modo y la configuración automática guardada. */
-    function consultar(id: string, signal?: AbortSignal): Promise<EstadoRiego> {
-        return solicitarApi(enviar, ruta(id), { signal }, leerRiego)
+    /** Reúne modo, configuración guardada, última ejecución y el controlador del invernadero. */
+    async function consultar(invernaderoId: string, signal?: AbortSignal): Promise<EstadoRiego> {
+        id(invernaderoId)
+        const [automatico, operacion, controladorId] = await Promise.all([
+            solicitarApi(enviar, `/greenhouses/${invernaderoId}/irrigation/automatic`, { signal }, (valor) => leerAutomatico(valor, invernaderoId)),
+            consultarOperacion(invernaderoId, signal),
+            solicitarApi(enviar, `/greenhouses/${invernaderoId}/sensors`, { signal }, leerControladorId),
+        ])
+        return { modo: automatico.modo, automatico: automatico.automatico, operacion, controladorId }
     }
 
-    /** Inicia el riego manual; la bomba permanece encendida hasta que se llame a detener. */
-    function iniciar(id: string): Promise<EstadoRiego> {
-        return solicitarApi(enviar, `${ruta(id)}/start`, cuerpoJson('POST', {}), (valor) => {
-            const estado = leerRiego(valor)
-            if (estado.bomba !== 'Encendida') throw new Error('El servidor no confirmó el inicio del riego.')
-            return estado
-        }, mensajesPublicos)
+    /** Solicita el encendido; 202 no confirma que la salida esté encendida, el estado avanza al confirmar el equipo.
+     * `requestId` debe ser nuevo para cada operación; repetirlo devuelve la misma operación sin enviar otro encendido.
+     */
+    async function iniciarManual(invernaderoId: string, controladorId: string, minutos: number, requestId: string = crypto.randomUUID()): Promise<OperacionRiego> {
+        id(invernaderoId)
+        if (!Number.isInteger(minutos) || minutos < 1 || minutos > duracionMaxima) throw new Error('La duración del riego no es válida.')
+        return conMensajes(solicitarApi(enviar, `/controllers/${id(controladorId)}/irrigation/manual`, cuerpoJson('POST', { requestId, durationMinutes: minutos }),
+            (valor) => leerEjecucion(valor, invernaderoId, 'Manual', requestId)), mensajesInicio)
     }
 
-    /** Detiene el riego antes de que se cumpla la duración. */
-    function detener(id: string): Promise<EstadoRiego> {
-        return solicitarApi(enviar, `${ruta(id)}/stop`, cuerpoJson('POST', {}), (valor) => {
-            const estado = leerRiego(valor)
-            if (estado.bomba !== 'Apagada') throw new Error('El servidor no confirmó la detención del riego.')
-            return estado
-        }, mensajesPublicos)
+    /** Solicita la parada de la ejecución abierta; el cierre final depende de la confirmación del ESP32. */
+    async function detener(invernaderoId: string, controladorId: string | null, operacion: OperacionRiego): Promise<OperacionRiego> {
+        id(invernaderoId)
+        id(operacion.id)
+        let ruta: string
+        if (operacion.modo === 'Manual') {
+            if (!controladorId) throw new Error('Este invernadero no tiene un controlador registrado.')
+            ruta = `/controllers/${id(controladorId)}/irrigation/manual/${operacion.id}/stop`
+        } else {
+            ruta = `/greenhouses/${invernaderoId}/irrigation/automatic/executions/${operacion.id}/stop`
+        }
+        return conMensajes(solicitarApi(enviar, ruta, { method: 'POST' }, (valor) => {
+            const nueva = leerEjecucion(valor, invernaderoId, operacion.modo)
+            if (nueva.id !== operacion.id) throw new Error('El servidor devolvió otra ejecución.')
+            return nueva
+        }), mensajesParada)
     }
 
-    /** Guarda o reemplaza la configuración del riego automático. */
-    function guardarAutomatico(id: string, config: ConfigAutomatica): Promise<EstadoRiego> {
-        return solicitarApi(enviar, `${ruta(id)}/auto`, cuerpoJson('PUT', { minSoilHumidity: config.humedadMinima, durationMinutes: config.duracionMinutos }), (valor) => {
-            const estado = leerRiego(valor)
-            if (estado.automatico?.humedadMinima !== config.humedadMinima || estado.automatico.duracionMinutos !== config.duracionMinutos) {
+    /** Crea o edita el único bloque del invernadero; `habilitada` activa o desactiva el modo automático sin borrar la configuración. */
+    async function guardarAutomatico(invernaderoId: string, valores: ValoresAutomatico): Promise<{ modo: ModoRiego; automatico: ConfigAutomatica | null }> {
+        id(invernaderoId)
+        if (!Number.isFinite(valores.humedadMinima) || valores.humedadMinima < 0 || valores.humedadMinima > 100
+            || !Number.isInteger(valores.duracionMinutos) || valores.duracionMinutos < 1 || valores.duracionMinutos > duracionMaxima) {
+            throw new Error('La configuración del riego automático no es válida.')
+        }
+        const cuerpo = { humidityThreshold: valores.humedadMinima, durationMinutes: valores.duracionMinutos, enabled: valores.habilitada }
+        return conMensajes(solicitarApi(enviar, `/greenhouses/${invernaderoId}/irrigation/automatic`, cuerpoJson('PUT', cuerpo), (valor) => {
+            const respuesta = leerAutomatico(valor, invernaderoId)
+            const guardada = respuesta.automatico
+            if (!guardada || guardada.habilitada !== valores.habilitada || guardada.humedadMinima !== valores.humedadMinima || guardada.duracionMinutos !== valores.duracionMinutos) {
                 throw new Error('El servidor no confirmó la configuración solicitada.')
             }
-            return estado
-        }, mensajesPublicos)
+            return respuesta
+        }), mensajesConfiguracion)
     }
 
-    /** Cancela el riego automático y elimina su configuración. */
-    function cancelarAutomatico(id: string): Promise<EstadoRiego> {
-        return solicitarApi(enviar, `${ruta(id)}/auto`, { method: 'DELETE' }, (valor) => {
-            const estado = leerRiego(valor)
-            if (estado.automatico !== null) throw new Error('El servidor no confirmó la cancelación del riego automático.')
-            return estado
-        }, mensajesPublicos)
-    }
-
-    return { consultar, iniciar, detener, guardarAutomatico, cancelarAutomatico }
+    return { consultar, consultarOperacion, iniciarManual, detener, guardarAutomatico }
 }
 
-// ===== TEMPORAL: DATOS SIMULADOS. Para volver: borra este bloque y restaura la línea original =====
-void peticionApi // evita el aviso de import sin usar mientras dure la simulación
-export const riegoSimulado = true
-
-const simulado: { bomba: 'Encendida' | 'Apagada'; modo: 'Manual' | 'Automatico'; finEn: number | null; auto: { minSoilHumidity: number; durationMinutes: number } | null } =
-    { bomba: 'Apagada', modo: 'Manual', finEn: null, auto: null }
-
-function vistaSimulada() {
-    // El riego manual termina solo al cumplirse la duración.
-    if (simulado.bomba === 'Encendida' && simulado.finEn !== null && Date.now() >= simulado.finEn) { simulado.bomba = 'Apagada'; simulado.finEn = null }
-    return { pumpStatus: simulado.bomba, operationMode: simulado.modo, endsAt: simulado.finEn === null ? null : new Date(simulado.finEn).toISOString(), autoConfig: simulado.auto }
-}
-
-const transporteSimulado: TransporteApi = async (ruta, opciones = {}) => {
-    await new Promise((resolver) => setTimeout(resolver, 400))
-    const metodo = opciones.method ?? 'GET'
-    const cuerpo = (typeof opciones.body === 'string' ? JSON.parse(opciones.body) : {}) as Record<string, unknown>
-    if (ruta.endsWith('/start') && metodo === 'POST') {
-        if (simulado.bomba === 'Encendida') return Response.json({ message: 'El riego ya está en curso' }, { status: 409 })
-        simulado.bomba = 'Encendida'
-        simulado.finEn = null
-
-    } else if (ruta.endsWith('/stop') && metodo === 'POST') {
-        simulado.bomba = 'Apagada'
-        simulado.finEn = null
-    } else if (ruta.endsWith('/auto') && metodo === 'PUT') {
-        simulado.auto = { minSoilHumidity: Number(cuerpo.minSoilHumidity), durationMinutes: Number(cuerpo.durationMinutes) }
-        simulado.modo = 'Automatico'
-    } else if (ruta.endsWith('/auto') && metodo === 'DELETE') {
-        simulado.auto = null
-        simulado.modo = 'Manual'
-    }
-    return Response.json(vistaSimulada())
-}
-
-export const servicioRiego = crearServicioRiego(transporteSimulado)
+export const servicioRiego = crearServicioRiego(peticionApi)

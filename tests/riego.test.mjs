@@ -2,101 +2,180 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createServer } from 'vite'
 
-/** Simula respuestas públicas del servidor sin usar controladores ni cuentas reales. */
-const estado = (extras = {}) => ({ pumpStatus: 'Apagada', operationMode: 'Manual', endsAt: null, autoConfig: null, ...extras })
+/** Simula las respuestas públicas del servidor sin usar controladores ni cuentas reales. */
+const uuid = '3d819f26-6ef5-4a19-9fa6-eb8120a6f902'
+const historial = (items = []) => ({ greenhouseId: '7', filters: { from: null, to: null, mode: null }, pagination: { page: 1, limit: 1, total: String(items.length), hasNext: false }, items })
+const fila = (extras = {}) => ({ id: '12', startedAt: '2026-11-29T10:30:00.000000', endedAt: null, mode: 'Manual', status: 'EnEjecucion', durationSeconds: null, user: null, ...extras })
+const configuracion = (extras = {}) => ({ id: '1', humidityThreshold: 20, durationMinutes: 5, enabled: true, armed: true, ...extras })
+const automatico = (config = null, operationMode = 'Manual') => ({ greenhouseId: '7', operationMode, configuration: config })
+const ejecucion = (extras = {}) => ({ id: '12', greenhouseId: '7', requestId: uuid, status: 'Solicitado', durationMinutes: 30, ...extras })
 
 test('Control de riego', async (t) => {
     const servidor = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false }, appType: 'custom' })
     t.after(() => servidor.close())
     const { crearServicioRiego } = await servidor.ssrLoadModule('/src/services/riego.ts')
-    const { validarDuracion, validarHumedad, validarAutomatico, duracionMaxima, formatearRestante } = await servidor.ssrLoadModule('/src/utils/riego.ts')
+    const { validarDuracion, validarHumedad, validarAutomatico, duracionMaxima } = await servidor.ssrLoadModule('/src/utils/riego.ts')
+    const { operacionAbierta, estadoBomba } = await servidor.ssrLoadModule('/src/types/riego.ts')
 
-    await t.test('consulta el estado y convierte fechas y decimales del servidor', async () => {
+    await t.test('consulta la última ejecución del historial con límite 1', async () => {
         const servicio = crearServicioRiego(async (ruta) => {
-            assert.equal(ruta, '/greenhouses/7/irrigation')
-            return Response.json(estado({ pumpStatus: 'Encendida', endsAt: '2030-01-01T00:00:00.000Z', operationMode: 'Automatico', autoConfig: { minSoilHumidity: '30.00', durationMinutes: 10 } }))
+            assert.equal(ruta, '/greenhouses/7/irrigation-history?limit=1&page=1')
+            return Response.json(historial([fila()]))
         })
-        const datos = await servicio.consultar('7')
-        assert.equal(datos.bomba, 'Encendida')
-        assert.equal(datos.finEn, Date.parse('2030-01-01T00:00:00.000Z'))
-        assert.deepEqual(datos.automatico, { humedadMinima: 30, duracionMinutos: 10 })
+        assert.deepEqual(await servicio.consultarOperacion('7'), { id: '12', modo: 'Manual', estado: 'EnEjecucion' })
+        const vacio = crearServicioRiego(async () => Response.json(historial([])))
+        assert.equal(await vacio.consultarOperacion('7'), null)
     })
 
-    await t.test('rechaza identificadores y duraciones inválidos antes de enviar', async () => {
+    await t.test('rechaza identificadores inválidos y respuestas de otro invernadero', async () => {
         let llamadas = 0
-        const servicio = crearServicioRiego(async () => { llamadas++; return Response.json(estado()) })
-        await assert.rejects(async () => servicio.consultar('../perfil'), /identificador/)
-        await assert.rejects(async () => servicio.iniciar('../perfil'), /identificador/)
+        const servicio = crearServicioRiego(async () => { llamadas++; return Response.json({ ...historial([fila()]), greenhouseId: '8' }) })
+        await assert.rejects(async () => servicio.consultarOperacion('../perfil'), /identificador/)
         assert.equal(llamadas, 0)
-    })
-
-    await t.test('rechaza estados con un contrato inválido', async () => {
-        for (const cuerpo of [{ ...estado(), pumpStatus: 'Rota' }, { ...estado(), endsAt: 'ayer' }, { ...estado(), autoConfig: { minSoilHumidity: 'x', durationMinutes: 1 } }]) {
-            await assert.rejects(crearServicioRiego(async () => Response.json(cuerpo)).consultar('7'))
+        await assert.rejects(servicio.consultarOperacion('7'), /no es válida/)
+        for (const estado of ['Inventado', 5]) {
+            await assert.rejects(crearServicioRiego(async () => Response.json(historial([fila({ status: estado })]))).consultarOperacion('7'))
         }
     })
 
-    await t.test('inicia el riego y solo acepta la bomba encendida como confirmación', async () => {
-        const servicio = crearServicioRiego(async (ruta, opciones) => {
-            assert.equal(ruta, '/greenhouses/7/irrigation/start')
-            assert.equal(opciones.method, 'POST')
-            assert.deepEqual(JSON.parse(opciones.body), {})
-            return Response.json(estado({ pumpStatus: 'Encendida', endsAt: '2030-01-01T00:00:00.000Z' }))
+    await t.test('reúne modo, configuración, última ejecución y controlador', async () => {
+        const servicio = crearServicioRiego(async (ruta) => {
+            if (ruta === '/greenhouses/7/irrigation/automatic') return Response.json(automatico(configuracion({ humidityThreshold: '20.50' }), 'Automatico'))
+            if (ruta === '/greenhouses/7/irrigation-history?limit=1&page=1') return Response.json(historial([fila({ mode: 'Automatico', status: 'Finalizado' })]))
+            if (ruta === '/greenhouses/7/sensors') return Response.json({ greenhouseId: '7', controllerId: '3', items: [] })
+            return new Response(null, { status: 404 })
         })
-        assert.equal((await servicio.iniciar('7')).bomba, 'Encendida')
-        const sinConfirmar = crearServicioRiego(async () => Response.json(estado()))
-        await assert.rejects(sinConfirmar.iniciar('7'), (error) => error.resultado === 'confirmada')
+        const estado = await servicio.consultar('7')
+        assert.equal(estado.modo, 'Automatico')
+        assert.deepEqual(estado.automatico, { humedadMinima: 20.5, duracionMinutos: 5, habilitada: true, armada: true })
+        assert.deepEqual(estado.operacion, { id: '12', modo: 'Automatico', estado: 'Finalizado' })
+        assert.equal(estado.controladorId, '3')
     })
 
-    await t.test('detiene el riego y exige la bomba apagada', async () => {
-        const servicio = crearServicioRiego(async (ruta, opciones) => {
-            assert.equal(ruta, '/greenhouses/7/irrigation/stop')
-            assert.equal(opciones.method, 'POST')
-            return Response.json(estado())
+    await t.test('configuración inexistente y sin controlador se representan como null', async () => {
+        const servicio = crearServicioRiego(async (ruta) => {
+            if (ruta.endsWith('/automatic')) return Response.json(automatico(null))
+            if (ruta.endsWith('/sensors')) return Response.json({ greenhouseId: '7', controllerId: null, items: [] })
+            return Response.json(historial([]))
         })
-        assert.equal((await servicio.detener('7')).bomba, 'Apagada')
-        await assert.rejects(crearServicioRiego(async () => Response.json(estado({ pumpStatus: 'Encendida' }))).detener('7'), (error) => error.resultado === 'confirmada')
+        const estado = await servicio.consultar('7')
+        assert.equal(estado.automatico, null)
+        assert.equal(estado.operacion, null)
+        assert.equal(estado.controladorId, null)
     })
 
-    await t.test('guarda y cancela el riego automático con confirmación exacta', async () => {
-        const guardar = crearServicioRiego(async (ruta, opciones) => {
-            assert.equal(ruta, '/greenhouses/7/irrigation/auto')
+    await t.test('inicia el riego manual por controlador con UUID y duración, y acepta 202', async () => {
+        const servicio = crearServicioRiego(async (ruta, opciones) => {
+            assert.equal(ruta, '/controllers/3/irrigation/manual')
+            assert.equal(opciones.method, 'POST')
+            assert.deepEqual(JSON.parse(opciones.body), { requestId: uuid, durationMinutes: 30 })
+            return Response.json(ejecucion(), { status: 202 })
+        })
+        assert.deepEqual(await servicio.iniciarManual('7', '3', 30, uuid), { id: '12', modo: 'Manual', estado: 'Solicitado' })
+    })
+
+    await t.test('genera un UUID v4 nuevo por operación cuando no se indica', async () => {
+        const enviados = []
+        const servicio = crearServicioRiego(async (_, opciones) => {
+            const cuerpo = JSON.parse(opciones.body)
+            enviados.push(cuerpo.requestId)
+            return Response.json(ejecucion({ requestId: cuerpo.requestId }), { status: 202 })
+        })
+        await servicio.iniciarManual('7', '3', 30)
+        await servicio.iniciarManual('7', '3', 30)
+        assert.match(enviados[0], /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+        assert.notEqual(enviados[0], enviados[1])
+    })
+
+    await t.test('rechaza duraciones fuera de 1 a 30 y respuestas que no corresponden, sin reenviar', async () => {
+        let llamadas = 0
+        const servicio = crearServicioRiego(async () => { llamadas++; return Response.json(ejecucion({ requestId: 'otro' }), { status: 202 }) })
+        for (const minutos of [0, 31, 1.5, NaN]) await assert.rejects(async () => servicio.iniciarManual('7', '3', minutos, uuid), /duración/)
+        assert.equal(llamadas, 0)
+        await assert.rejects(servicio.iniciarManual('7', '3', 30, uuid), (error) => error.resultado === 'confirmada')
+        assert.equal(llamadas, 1)
+    })
+
+    await t.test('detiene un riego manual por controlador y uno automático por invernadero', async () => {
+        const manual = crearServicioRiego(async (ruta, opciones) => {
+            assert.equal(ruta, '/controllers/3/irrigation/manual/12/stop')
+            assert.equal(opciones.method, 'POST')
+            assert.equal(opciones.body, undefined)
+            return Response.json(ejecucion({ status: 'EnEjecucion' }), { status: 202 })
+        })
+        assert.equal((await manual.detener('7', '3', { id: '12', modo: 'Manual', estado: 'EnEjecucion' })).estado, 'EnEjecucion')
+        const auto = crearServicioRiego(async (ruta, opciones) => {
+            assert.equal(ruta, '/greenhouses/7/irrigation/automatic/executions/12/stop')
+            assert.equal(opciones.method, 'POST')
+            return Response.json(ejecucion({ status: 'Cancelado' }), { status: 202 })
+        })
+        assert.deepEqual(await auto.detener('7', null, { id: '12', modo: 'Automatico', estado: 'EnEjecucion' }), { id: '12', modo: 'Automatico', estado: 'Cancelado' })
+    })
+
+    await t.test('detener exige controlador para el manual y la misma ejecución en la respuesta', async () => {
+        let llamadas = 0
+        const servicio = crearServicioRiego(async () => { llamadas++; return Response.json(ejecucion({ id: '99' }), { status: 202 }) })
+        await assert.rejects(servicio.detener('7', null, { id: '12', modo: 'Manual', estado: 'EnEjecucion' }), /controlador/)
+        assert.equal(llamadas, 0)
+        await assert.rejects(servicio.detener('7', '3', { id: '12', modo: 'Manual', estado: 'EnEjecucion' }), (error) => error.resultado === 'confirmada')
+    })
+
+    await t.test('guarda la configuración automática con PUT y exige la misma confirmación', async () => {
+        const servicio = crearServicioRiego(async (ruta, opciones) => {
+            assert.equal(ruta, '/greenhouses/7/irrigation/automatic')
             assert.equal(opciones.method, 'PUT')
-            assert.deepEqual(JSON.parse(opciones.body), { minSoilHumidity: 30, durationMinutes: 10 })
-            return Response.json(estado({ operationMode: 'Automatico', autoConfig: { minSoilHumidity: 30, durationMinutes: 10 } }))
+            assert.deepEqual(JSON.parse(opciones.body), { humidityThreshold: 20, durationMinutes: 5, enabled: true })
+            return Response.json(automatico(configuracion(), 'Automatico'))
         })
-        assert.deepEqual((await guardar.guardarAutomatico('7', { humedadMinima: 30, duracionMinutos: 10 })).automatico, { humedadMinima: 30, duracionMinutos: 10 })
-        const distinta = crearServicioRiego(async () => Response.json(estado({ autoConfig: { minSoilHumidity: 50, durationMinutes: 10 } })))
-        await assert.rejects(distinta.guardarAutomatico('7', { humedadMinima: 30, duracionMinutos: 10 }), (error) => error.resultado === 'confirmada')
-        const cancelar = crearServicioRiego(async (ruta, opciones) => {
-            assert.equal(ruta, '/greenhouses/7/irrigation/auto')
-            assert.equal(opciones.method, 'DELETE')
-            return Response.json(estado())
+        const respuesta = await servicio.guardarAutomatico('7', { humedadMinima: 20, duracionMinutos: 5, habilitada: true })
+        assert.equal(respuesta.modo, 'Automatico')
+        assert.equal(respuesta.automatico.habilitada, true)
+        const distinta = crearServicioRiego(async () => Response.json(automatico(configuracion({ enabled: false }))))
+        await assert.rejects(distinta.guardarAutomatico('7', { humedadMinima: 20, duracionMinutos: 5, habilitada: true }), (error) => error.resultado === 'confirmada')
+    })
+
+    await t.test('desactivar conserva los valores y solo cambia enabled', async () => {
+        const servicio = crearServicioRiego(async (_, opciones) => {
+            assert.deepEqual(JSON.parse(opciones.body), { humidityThreshold: 20, durationMinutes: 5, enabled: false })
+            return Response.json(automatico(configuracion({ enabled: false }), 'Manual'))
         })
-        assert.equal((await cancelar.cancelarAutomatico('7')).automatico, null)
+        const respuesta = await servicio.guardarAutomatico('7', { humedadMinima: 20, duracionMinutos: 5, habilitada: false })
+        assert.equal(respuesta.modo, 'Manual')
+        assert.deepEqual(respuesta.automatico, { humedadMinima: 20, duracionMinutos: 5, habilitada: false, armada: true })
+    })
+
+    await t.test('rechaza configuraciones inválidas antes de enviar', async () => {
+        let llamadas = 0
+        const servicio = crearServicioRiego(async () => { llamadas++; return Response.json(automatico(configuracion())) })
+        for (const valores of [{ humedadMinima: -1, duracionMinutos: 5 }, { humedadMinima: 101, duracionMinutos: 5 }, { humedadMinima: 20, duracionMinutos: 0 }, { humedadMinima: 20, duracionMinutos: 31 }, { humedadMinima: 20, duracionMinutos: 2.5 }]) {
+            await assert.rejects(async () => servicio.guardarAutomatico('7', { ...valores, habilitada: true }), /configuración/)
+        }
+        assert.equal(llamadas, 0)
     })
 
     await t.test('las órdenes no se reenvían ante respuestas perdidas o 5xx', async () => {
         for (const responder of [() => { throw new TypeError('Red caída') }, () => new Response(null, { status: 500 })]) {
             let llamadas = 0
             const servicio = crearServicioRiego(async () => { llamadas++; return responder() })
-            await assert.rejects(servicio.iniciar('7'), (error) => error.resultado === 'incierta')
-            await assert.rejects(servicio.detener('7'), (error) => error.resultado === 'incierta')
-            assert.equal(llamadas, 2)
+            await assert.rejects(servicio.iniciarManual('7', '3', 30, uuid), (error) => error.resultado === 'incierta')
+            await assert.rejects(servicio.detener('7', '3', { id: '12', modo: 'Manual', estado: 'EnEjecucion' }), (error) => error.resultado === 'incierta')
+            await assert.rejects(servicio.guardarAutomatico('7', { humedadMinima: 20, duracionMinutos: 5, habilitada: true }), (error) => error.resultado === 'incierta')
+            assert.equal(llamadas, 3)
         }
     })
 
-    await t.test('muestra solo los mensajes de rechazo públicos conocidos', async () => {
-        const conocido = crearServicioRiego(async () => Response.json({ message: 'Controlador desconectado, no se puede enviar la orden' }, { status: 409 }))
-        await assert.rejects(conocido.iniciar('7'), (error) => error.message === 'Controlador desconectado, no se puede enviar la orden' && error.resultado === 'rechazada')
-        const interno = crearServicioRiego(async () => Response.json({ message: 'stack interno' }, { status: 409 }))
-        await assert.rejects(interno.iniciar('7'), (error) => !error.message.includes('interno'))
+    await t.test('traduce los rechazos conocidos sin exponer mensajes internos', async () => {
+        const rechazo = (status) => crearServicioRiego(async () => Response.json({ message: 'detalle interno' }, { status }))
+        await assert.rejects(rechazo(409).iniciarManual('7', '3', 30, uuid), (error) => error.status === 409 && error.resultado === 'rechazada' && /activo/.test(error.message) && !error.message.includes('interno'))
+        await assert.rejects(rechazo(503).iniciarManual('7', '3', 30, uuid), (error) => error.status === 503 && /no está conectado/.test(error.message))
+        await assert.rejects(rechazo(403).detener('7', '3', { id: '12', modo: 'Manual', estado: 'EnEjecucion' }), (error) => /administrador/.test(error.message))
+        await assert.rejects(rechazo(409).guardarAutomatico('7', { humedadMinima: 20, duracionMinutos: 5, habilitada: true }), (error) => /sensor de humedad/.test(error.message))
     })
 
-    await t.test('valida duración: obligatoria, entera, positiva y dentro del máximo', () => {
-        assert.equal(validarDuracion('15'), null)
-        assert.equal(validarDuracion(String(duracionMaxima)), null)
-        for (const texto of ['', '  ', '0', '-3', '1.5', 'abc', String(duracionMaxima + 1)]) assert.notEqual(validarDuracion(texto), null, texto)
+    await t.test('valida duración de 1 a 30 minutos', () => {
+        assert.equal(duracionMaxima, 30)
+        for (const texto of ['1', '15', '30']) assert.equal(validarDuracion(texto), null, texto)
+        for (const texto of ['', '  ', '0', '-3', '1.5', 'abc', '31']) assert.notEqual(validarDuracion(texto), null, texto)
     })
 
     await t.test('valida humedad de 0 a 100 y agrupa los errores del automático', () => {
@@ -106,8 +185,15 @@ test('Control de riego', async (t) => {
         assert.deepEqual(Object.keys(validarAutomatico('', '0')).sort(), ['duracion', 'humedad'])
     })
 
-    await t.test('formatea la cuenta regresiva', () => {
-        assert.equal(formatearRestante(125), '02:05')
-        assert.equal(formatearRestante(-5), '00:00')
+    await t.test('deriva la bomba de la ejecución y detecta operaciones abiertas', () => {
+        const operacion = (estado) => ({ id: '1', modo: 'Manual', estado })
+        assert.equal(estadoBomba(null), 'Apagada')
+        assert.equal(estadoBomba(operacion('EnEjecucion')), 'Encendida')
+        assert.equal(estadoBomba(operacion('Solicitado')), 'Pendiente')
+        assert.equal(estadoBomba(operacion('Desconocido')), 'Desconocida')
+        for (const estado of ['Finalizado', 'Cancelado', 'Rechazado']) assert.equal(estadoBomba(operacion(estado)), 'Apagada', estado)
+        for (const estado of ['Solicitado', 'EnEjecucion', 'Desconocido']) assert.equal(operacionAbierta(operacion(estado)), true, estado)
+        for (const estado of ['Finalizado', 'Cancelado', 'Rechazado']) assert.equal(operacionAbierta(operacion(estado)), false, estado)
+        assert.equal(operacionAbierta(null), false)
     })
 })

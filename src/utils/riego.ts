@@ -1,9 +1,9 @@
-/** Duración máxima permitida por el sistema, en minutos. Ajustar al límite real del backend/controlador. */
-export const duracionMaxima = 240
+/** Duración máxima que acepta el servidor, en minutos. */
+export const duracionMaxima = 30
 
 export type ErroresAutomatico = { humedad?: string; duracion?: string }
 
-/** Exige un entero mayor que cero dentro del máximo permitido; devuelve el mensaje de error o null. */
+/** Exige un entero de 1 al máximo permitido; devuelve el mensaje de error o null. */
 export function validarDuracion(texto: string): string | null {
     const valor = texto.trim()
     if (!valor) return 'Ingresa la duración en minutos.'
@@ -29,10 +29,4 @@ export function validarAutomatico(humedad: string, duracion: string): ErroresAut
     if (errorHumedad) errores.humedad = errorHumedad
     if (errorDuracion) errores.duracion = errorDuracion
     return errores
-}
-
-/** Formatea segundos como mm:ss para la cuenta regresiva. */
-export function formatearRestante(segundos: number): string {
-    const total = Math.max(0, Math.floor(segundos))
-    return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
 }
