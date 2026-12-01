@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { ArrowLeft, Bell, Save } from 'lucide-react'
 import NavegacionPrincipal from '../components/NavegacionPrincipal'
 import { opcionesNavegacion } from '../config/navegacion'
@@ -12,6 +12,21 @@ const ajustesIniciales = {
   nivelAguaMinimo: '20',
 }
 type Ajustes = typeof ajustesIniciales
+
+function cargarPreferencias(): { ajustes: Ajustes; error: string } {
+  try {
+    const guardado = localStorage.getItem(clavePreferencias)
+    if (!guardado) return { ajustes: ajustesIniciales, error: '' }
+    const valor: unknown = JSON.parse(guardado)
+    if (!sonAjustes(valor)) throw new Error('Las preferencias guardadas no tienen el formato esperado.')
+    return { ajustes: valor, error: '' }
+  } catch {
+    return {
+      ajustes: ajustesIniciales,
+      error: 'No se pudieron cargar las preferencias guardadas. Se muestran los valores iniciales.',
+    }
+  }
+}
 
 function sonAjustes(valor: unknown): valor is Ajustes {
   if (!valor || typeof valor !== 'object') return false
@@ -39,21 +54,10 @@ const campos: { campo: Exclude<keyof Ajustes, 'habilitadas'>; etiqueta: string; 
 ]
 
 export default function ConfiguracionAlertas({ onVolver, onInicio, onPerfil }: Props) {
-  const [ajustes, setAjustes] = useState<Ajustes>(ajustesIniciales)
+  const [preferenciasIniciales] = useState(cargarPreferencias)
+  const [ajustes, setAjustes] = useState<Ajustes>(preferenciasIniciales.ajustes)
   const [mensaje, setMensaje] = useState('')
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    try {
-      const guardado = localStorage.getItem(clavePreferencias)
-      if (!guardado) return
-      const valor: unknown = JSON.parse(guardado)
-      if (!sonAjustes(valor)) throw new Error('Las preferencias guardadas no tienen el formato esperado.')
-      setAjustes(valor)
-    } catch {
-      setError('No se pudieron cargar las preferencias guardadas. Se muestran los valores iniciales.')
-    }
-  }, [])
+  const [error, setError] = useState(preferenciasIniciales.error)
 
   function actualizar<K extends keyof Ajustes>(campo: K, valor: Ajustes[K]) {
     setAjustes((actuales) => ({ ...actuales, [campo]: valor }))
