@@ -1,4 +1,3 @@
-
 import { peticionApi } from './api'
 import { esIdInvernadero } from '../types/invernaderos'
 import { objeto, solicitarApi, type TransporteApi } from './contratoApi'
@@ -81,12 +80,16 @@ function leerRegistro(valor: unknown): RegistroRiego {
 }
 
 // Valida la respuesta completa de la API.
-function leerHistorial(valor: unknown): RespuestaHistorialRiego {
+function leerHistorial(
+    valor: unknown,
+    idEsperado: string,
+): RespuestaHistorialRiego {
     const datos = objeto(valor)
     const paginacion = objeto(datos.pagination)
 
     if (
         typeof datos.greenhouseId !== 'string' ||
+        datos.greenhouseId !== idEsperado ||
         !Array.isArray(datos.items) ||
         typeof paginacion.page !== 'number' ||
         typeof paginacion.limit !== 'number' ||
@@ -134,7 +137,7 @@ export function crearServicioHistorialRiego(enviar: TransporteApi) {
             enviar,
             ruta,
             { method: 'GET', signal },
-            leerHistorial,
+            (valor) => leerHistorial(valor, id),
         )
     }
 
