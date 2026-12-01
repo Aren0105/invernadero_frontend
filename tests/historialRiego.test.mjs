@@ -2,15 +2,28 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createServer } from 'vite'
 
-const respuesta = (id) => ({
+const registro = (id) => ({
+    id: String(id),
+    startedAt: '2026-10-01T15:00:00Z',
+    endedAt: '2026-10-01T15:01:00Z',
+    mode: 'Manual',
+    status: 'Finalizado',
+    durationSeconds: 60,
+    user: null,
+})
+
+const respuesta = (id, cantidad = 0, limite = 10) => ({
     greenhouseId: id,
     pagination: {
         page: 1,
-        limit: 10,
-        total: '0',
+        limit: limite,
+        total: String(cantidad),
         hasNext: false,
     },
-    items: [],
+    items: Array.from(
+        { length: cantidad },
+        (_, i) => registro(i + 1)
+    ),
 })
 
 test('Historial de riegos', async (t) => {
@@ -55,5 +68,55 @@ test('Historial de riegos', async (t) => {
         )
 
         await assert.rejects(servicio.consultar('1'))
+    })
+
+    await t.test('acepta hasta diez registros', async () => {
+        for (const cantidad of [5, 10]) {
+            const servicio = crearServicioHistorialRiego(
+                async () => Response.json(
+                    respuesta('1', cantidad)
+                )
+            )
+
+            const datos = await servicio.consultar('1')
+
+            assert.equal(datos.items.length, cantidad)
+        }
+    })
+
+    await t.test('rechaza una cantidad superior al limite', async () => {
+        const servicio = crearServicioHistorialRiego(
+            async () => Response.json(respuesta('1', 11))
+        )
+
+        await assert.rejects(servicio.consultar('1'))
+    })
+
+    await t.test('rechaza un limite distinto al solicitado', async () => {
+        const servicio = crearServicioHistorialRiego(
+            async () => Response.json(respuesta('1', 5, 20))
+        )
+
+        await assert.rejects(servicio.consultar('1'))
+    })
+
+    await t.test('rechaza limites invalidos antes de consultar', async () => {
+        let llamadas = 0
+
+        const servicio = crearServicioHistorialRiego(
+            async () => {
+                llamadas++
+                return Response.json(respuesta('1'))
+            }
+        )
+
+        for (const limit of [0, -1, 501, 1.5, NaN]) {
+            await assert.rejects(
+                async () => servicio.consultar('1', { limit }),
+                /límite/
+            )
+        }
+
+        assert.equal(llamadas, 0)
     })
 })

@@ -83,6 +83,7 @@ function leerRegistro(valor: unknown): RegistroRiego {
 function leerHistorial(
     valor: unknown,
     idEsperado: string,
+    limiteEsperado: number,
 ): RespuestaHistorialRiego {
     const datos = objeto(valor)
     const paginacion = objeto(datos.pagination)
@@ -91,8 +92,10 @@ function leerHistorial(
         typeof datos.greenhouseId !== 'string' ||
         datos.greenhouseId !== idEsperado ||
         !Array.isArray(datos.items) ||
+        datos.items.length > limiteEsperado ||
         typeof paginacion.page !== 'number' ||
         typeof paginacion.limit !== 'number' ||
+        paginacion.limit !== limiteEsperado ||
         typeof paginacion.total !== 'string' ||
         typeof paginacion.hasNext !== 'boolean'
     ) {
@@ -122,6 +125,12 @@ export function crearServicioHistorialRiego(enviar: TransporteApi) {
             throw new Error('El identificador del invernadero no es válido.')
         }
 
+        const limite = filtros.limit ?? 10
+
+        if (!Number.isInteger(limite) || limite < 1 || limite > 500) {
+            throw new Error('El límite de registros no es válido.')
+        }
+
         const parametros = new URLSearchParams()
 
         if (filtros.from) parametros.set('from', filtros.from)
@@ -129,7 +138,7 @@ export function crearServicioHistorialRiego(enviar: TransporteApi) {
         if (filtros.mode) parametros.set('mode', filtros.mode)
 
         parametros.set('page', String(filtros.page ?? 1))
-        parametros.set('limit', String(filtros.limit ?? 10))
+        parametros.set('limit', String(limite))
 
         const ruta = `/greenhouses/${id}/irrigation-history?${parametros.toString()}`
 
@@ -137,7 +146,7 @@ export function crearServicioHistorialRiego(enviar: TransporteApi) {
             enviar,
             ruta,
             { method: 'GET', signal },
-            (valor) => leerHistorial(valor, id),
+            (valor) => leerHistorial(valor, id, limite),
         )
     }
 
