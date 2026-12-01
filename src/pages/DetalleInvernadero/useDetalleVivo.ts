@@ -3,18 +3,20 @@ import { crearGestorDetalleVivo } from '../../services/gestorDetalleVivo'
 import { crearMonitoreo } from '../../services/monitoreo'
 import { servicioHistorial } from '../../services/historial'
 import type { useDetalleInvernadero } from './useDetalleInvernadero'
+import type { TipoSensor } from '../../types/equipos'
+import { inventarioDelTipo } from '../../types/historial'
 
 type DatosDetalle = ReturnType<typeof useDetalleInvernadero>['datos']
 
-/** Inicia el resumen en vivo al entrar y libera canales, consultas y temporizadores al salir o perder visibilidad. */
-export function useDetalleVivo(id: string, datos: DatosDetalle) {
+/** Monitorea solo el tipo visible; al cambiar selección cierra el canal anterior y descarta respuestas tardías. */
+export function useDetalleVivo(id: string, datos: DatosDetalle, tipo: TipoSensor) {
   const gestor = useMemo(() => crearGestorDetalleVivo({
-    iniciales: datos?.invernadero.id === id ? datos.mediciones : [],
-    inventario: datos?.invernadero.id === id ? datos.inventario : null,
+    iniciales: datos?.invernadero.id === id ? datos.mediciones.filter(({ sensor }) => sensor.tipo === tipo) : [],
+    inventario: datos?.invernadero.id === id && datos.inventario ? inventarioDelTipo(datos.inventario, tipo) : null,
     errorInicial: datos?.errorMediciones ?? '',
-    consultar: (signal) => servicioHistorial.sensores(id, signal),
+    consultar: async (signal) => inventarioDelTipo(await servicioHistorial.sensores(id, signal), tipo),
     crear: (sensor) => crearMonitoreo(id, sensor),
-  }), [id, datos])
+  }), [id, datos, tipo])
   const estado = useSyncExternalStore(gestor.suscribir, gestor.obtenerEstado)
   useEffect(() => {
     if (!datos || datos.invernadero.id !== id) return

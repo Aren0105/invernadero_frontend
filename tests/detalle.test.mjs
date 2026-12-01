@@ -58,4 +58,15 @@ test('Detalle: últimas mediciones persistidas y desconexión', async (t) => {
   assert.doesNotMatch(vivo, /ÚLTIMA MEDICIÓN REGISTRADA|Sin mediciones registradas|Sensor no registrado|<button/)
   assert.match(vivo, /role="status"/)
   assert.ok(!vivo.includes(fechaLectura(lectura.fechaHora)))
+  const seleccionado = renderToStaticMarkup(createElement(Componente, {
+    mediciones: [{ sensor, lectura, error: '' }], desconectado: false, enVivo: true, error: '',
+    soloTiempoReal: true, seleccionado: 'Temperatura', onSeleccionar() {},
+  }))
+  assert.equal((seleccionado.match(/<article/g) ?? []).length, 1)
+  assert.equal((seleccionado.match(/<select/g) ?? []).length, 1)
+  assert.equal((seleccionado.match(/<option/g) ?? []).length, 4)
+  assert.match(seleccionado, /value="Temperatura" selected=""/)
+  assert.match(seleccionado, /Seleccionar sensor/)
+  assert.match(seleccionado, /Temperatura/)
+
 })

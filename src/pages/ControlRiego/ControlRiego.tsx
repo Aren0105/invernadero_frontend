@@ -12,7 +12,8 @@ type Props = { id: string; onVolver: () => void }
 /** Consulta el invernadero y su estado de riego antes de montar el panel; volver regresa al detalle. */
 export default function ControlRiego({ id, onVolver }: Props) {
     const consultar = useCallback(async (signal: AbortSignal) => {
-        const [invernadero, riego] = await Promise.all([servicioInvernaderos.consultar(id, signal), servicioRiego.consultar(id, signal)])
+        const invernadero = await servicioInvernaderos.consultar(id, signal)
+        const riego = await servicioRiego.consultar(id, signal, invernadero.rol === 'ADMIN')
         return { invernadero, riego }
     }, [id])
     const { datos, error, cargando, recargar } = useConsulta(consultar)

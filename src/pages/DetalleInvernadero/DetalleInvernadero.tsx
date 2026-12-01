@@ -1,10 +1,13 @@
 import { opcionesNavegacion } from '../../config/navegacion'
+import { useState } from 'react'
+import type { TipoSensor } from '../../types/equipos'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import Boton from '../../components/ui/Boton'
 import NavegacionPrincipal from '../../components/NavegacionPrincipal'
 import Tarjeta from '../../components/ui/Tarjeta'
 import { Texto, Titulo } from '../../components/ui/Tipografia'
 import { nombresEstado } from '../../types/invernaderos'
+import { estadoBomba, etiquetasBomba } from '../../types/riego'
 import { useDetalleInvernadero } from './useDetalleInvernadero'
 import SeccionEquipo from './components/SeccionEquipo'
 import UltimasMediciones from './components/UltimasMediciones'
@@ -28,7 +31,7 @@ type DetalleInvernaderoProps = {
 
 const estiloEnlace = 'flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-[#D8E1DA] bg-white px-4 py-3 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#47885C] disabled:cursor-default'
 
-/** Presenta el invernadero con monitoreo automático y respaldo histórico, junto al riego y al equipo. */
+/** Presenta el invernadero y monitorea únicamente el sensor seleccionado en las pestañas. */
 export default function DetalleInvernadero({
   id,
   onVolver,
@@ -45,12 +48,13 @@ export default function DetalleInvernadero({
 }: DetalleInvernaderoProps) {
 
   const { datos, error, cargando, recargar } = useDetalleInvernadero(id)
-  const resumen = useDetalleVivo(id, datos)
+  const [sensorSeleccionado, setSensorSeleccionado] = useState<TipoSensor>('HumedadSuelo')
+  const resumen = useDetalleVivo(id, datos, sensorSeleccionado)
   const invernadero = datos?.invernadero
   const area = invernadero?.area != null ? Number(invernadero.area) : null
   const subtitulo = invernadero ? [invernadero.cultivo, invernadero.ubicacion].filter(Boolean).join(' · ') : ''
   const modo = datos?.riego?.modo ?? invernadero?.modoOperacion ?? null
-  const bomba = datos?.riego?.bomba ?? null
+  const bomba = datos?.riego ? estadoBomba(datos.riego.operacion) : null
   return (
     <div className="flex min-h-dvh flex-col bg-[#F5F8F5] text-[#233D32]">
       <header className="bg-[#E6F3E9] px-5 pb-5 pt-4">
@@ -72,6 +76,9 @@ export default function DetalleInvernadero({
         {datos && <>
         {recienCreado && <Tarjeta variante="aviso"><Texto role="status">Invernadero creado. Puedes configurar su controlador ahora o más adelante.</Texto></Tarjeta>}
         <UltimasMediciones
+          soloTiempoReal
+          seleccionado={sensorSeleccionado}
+          onSeleccionar={setSensorSeleccionado}
           mediciones={resumen.mediciones}
           desconectado={resumen.desconectado}
           enVivo={resumen.enVivo}
@@ -85,7 +92,7 @@ export default function DetalleInvernadero({
             <Boton type="button" onClick={onControlRiego} disabled={!onControlRiego} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-[#47885C] disabled:cursor-default">
               <span>
                 <span className="block text-sm font-semibold">Control de riego</span>
-                <span className="mt-0.5 block text-xs font-normal text-[#64766A]">Modo {modo ? (modo === 'Automatico' ? 'automático' : 'manual') : '—'} · Bomba {bomba ? bomba.toLowerCase() : '—'}</span>
+                <span className="mt-0.5 block text-xs font-normal text-[#64766A]">Modo {modo ? (modo === 'Automatico' ? 'automático' : 'manual') : '—'} · Bomba {bomba ? etiquetasBomba[bomba] : '—'}</span>
               </span>
               <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
             </Boton>

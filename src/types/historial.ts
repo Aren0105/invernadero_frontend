@@ -1,8 +1,13 @@
-import type { Sensor } from './equipos'
+import type { Sensor, TipoSensor } from './equipos'
 import type { Lectura, RangoHistorial } from './mediciones'
 
 /** Inventario de lectura para miembros del invernadero; no contiene credenciales ni permisos administrativos. */
 export type InventarioSensores = { invernaderoId: string; controladorId: string | null; sensores: Sensor[] }
+
+/** Limita la suscripción al tipo seleccionado sin cambiar identidades ni mutar el inventario completo. */
+export function inventarioDelTipo(inventario: InventarioSensores, tipo: TipoSensor): InventarioSensores {
+  return { ...inventario, sensores: inventario.sensores.filter((sensor) => sensor.tipo === tipo) }
+}
 export type AgrupacionHistorial = 'none' | 'hour'
 export type ConsultaHistorial = { rango: RangoHistorial; agrupacion: AgrupacionHistorial; pagina: number; limite: number }
 export type PaginaHistorial = {

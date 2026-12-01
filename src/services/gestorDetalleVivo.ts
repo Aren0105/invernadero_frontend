@@ -17,7 +17,7 @@ type Dependencias = {
 /**
  * Coordina los sensores del detalle sobre el gestor existente, sin reproducir órdenes de sockets anteriores.
  * Solo mantiene canales mientras la pantalla está visible; consulta presencia cada quince segundos
- * y reautoriza cada nuevo intento. Los valores históricos nunca se mezclan bajo «ESTADO ACTUAL».
+ * y reautoriza cada nuevo intento. Conserva en memoria la última muestra viva por sensor y avisa si deja de actualizarse.
  */
 export function crearGestorDetalleVivo({ iniciales, inventario: inicial, errorInicial, consultar, crear,
   programar = (accion, ms) => { const id = setTimeout(accion, ms); return () => clearTimeout(id) },
@@ -30,28 +30,59 @@ export function crearGestorDetalleVivo({ iniciales, inventario: inicial, errorIn
   let cancelar: (() => void) | undefined
   const canales = new Map<string, { sensor: Sensor; gestor: GestorSensor; desuscribir: () => void }>()
   const oyentes = new Set<() => void>()
+  const ultimasVivas = new Map<string, MedicionDetalle>()
+  let ultimoDiagnostico = ''
   let vista: VistaDetalle = { mediciones: iniciales, enVivo: false, desconectado: inicial?.controladorId === null, error: errorInicial, aviso: '' }
 
   function publicar() {
     const sensores = inventario?.sensores ?? iniciales.map(({ sensor }) => sensor)
+    for (const [id, anterior] of ultimasVivas) {
+      const sensor = sensores.find((item) => item.id === id)
+      if (!sensor || sensor.controladorId !== anterior.sensor.controladorId || sensor.tipo !== anterior.sensor.tipo || sensor.unidad !== anterior.sensor.unidad) ultimasVivas.delete(id)
+    }
     const actuales = sensores.map((sensor) => {
       const estado = canales.get(sensor.id)?.gestor.obtenerEstado()
       const lectura = estado?.fase === 'activo' ? estado.lecturas.at(-1) ?? null : null
+      if (lectura) ultimasVivas.set(sensor.id, { sensor, lectura, error: '' })
       return { sensor, lectura, error: '' }
     })
+    const grupoCompleto = sensores.length > 0 && sensores.every((sensor) => ultimasVivas.has(sensor.id))
     const enVivo = actuales.some(({ lectura }) => lectura !== null)
-    const mediciones = enVivo ? actuales : sensores.map((sensor) => {
+    const mediciones = actuales.map(({ sensor, lectura }) => {
+      // Cada tarjeta publica su muestra independientemente y conserva su última lectura de esta visita.
+      const viva = lectura ?? ultimasVivas.get(sensor.id)?.lectura
+      if (viva) return { sensor, lectura: viva, error: '' }
+      if (actuales.some(({ lectura }) => lectura)) return { sensor, lectura: null, error: '' }
       const anterior = iniciales.find((item) => item.sensor.id === sensor.id && item.sensor.controladorId === sensor.controladorId && item.sensor.tipo === sensor.tipo && item.sensor.unidad === sensor.unidad)
       return { sensor, lectura: anterior?.lectura ?? null, error: anterior?.error ?? '' }
     })
     const falloCanal = [...canales.values()].some(({ gestor }) => ['error', 'detenido', 'desconectado'].includes(gestor.obtenerEstado().fase))
+    // Solo registra cambios de fase o presencia; las lecturas repetidas no llenan la consola.
+    const diagnostico = {
+      activo, enVivo, controladorId: inventario?.controladorId, errorInventario,
+      sensores: sensores.map((sensor) => {
+        const estado = canales.get(sensor.id)?.gestor.obtenerEstado()
+        return { id: sensor.id, tipo: sensor.tipo, conexionInventario: sensor.conexion,
+          fase: estado?.fase ?? 'sin canal', mensaje: estado?.mensaje ?? 'El inventario no habilitó el inicio del sensor.',
+          tieneLecturaViva: estado?.fase === 'activo' && estado.lecturas.length > 0 }
+      }),
+    }
+    const firma = JSON.stringify(diagnostico)
+    if (typeof window !== 'undefined' && firma !== ultimoDiagnostico) {
+      ultimoDiagnostico = firma
+      console.info('[Detalle en vivo]', firma)
+    }
     vista = {
       mediciones, enVivo,
       desconectado: !enVivo && !!inventario && (inventario.controladorId === null || (sensores.length > 0 && sensores.every((sensor) => sensor.conexion === 'Desconectado'))),
       error: enVivo ? '' : errorInventario,
-      aviso: enVivo && actuales.some(({ lectura }) => !lectura)
+      aviso: !grupoCompleto && !falloCanal && sensores.length > 0
+        ? `Recibiendo sensores: ${sensores.filter((sensor) => ultimasVivas.has(sensor.id)).length} de ${sensores.length}.`
+        : ultimasVivas.size > 0 && actuales.some(({ lectura }) => !lectura)
+        ? 'Algunos sensores no se están actualizando. Se conservan sus últimas lecturas recibidas en esta visita.'
+        : enVivo && actuales.some(({ lectura }) => !lectura)
         ? 'Algunos sensores todavía no tienen lecturas en tiempo real.'
-        : falloCanal ? 'No se reciben lecturas en tiempo real. Se muestran los últimos valores registrados disponibles.' : '',
+        : falloCanal ? `No se reciben lecturas en tiempo real.${iniciales.some(({ lectura }) => lectura) ? ' Se muestran los últimos valores registrados disponibles.' : ''}` : '',
     }
     oyentes.forEach((oyente) => oyente())
   }
@@ -71,8 +102,8 @@ export function crearGestorDetalleVivo({ iniciales, inventario: inicial, errorIn
         canal = { sensor, gestor, desuscribir: gestor.suscribir(publicar) }
         canales.set(sensor.id, canal)
       }
-      // El gestor evita inicios dobles y abre una instancia nueva al recuperarse de una caída.
-      void canal.gestor.iniciar(2000)
+      // Solicita una lectura por segundo; el ESP32 confirma el intervalo que puede aplicar.
+      void canal.gestor.iniciar(1000)
     }
     publicar()
   }
