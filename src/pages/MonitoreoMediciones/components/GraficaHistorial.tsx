@@ -12,7 +12,7 @@ type Props = {
   lecturas: Lectura[]
   nombre: string
   unidad?: string
-  periodo?: 'hoy' | 'semana'
+  periodo?: 'hoy' | 'semana' | 'personalizado'
   promedios?: boolean
   alcance?: string
   mensajeVacio?: string
@@ -78,7 +78,7 @@ export default function GraficaHistorial({
   const etiquetaFecha = (fecha: string) =>
     new Intl.DateTimeFormat('es-PE', {
       timeZone: 'America/Lima',
-      ...(periodo === 'semana'
+      ...(periodo === 'semana' || periodo === 'personalizado'
         ? {
             day: '2-digit',
             month: '2-digit',
