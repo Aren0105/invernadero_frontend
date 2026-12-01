@@ -12,6 +12,7 @@
     "test:invernaderos": "node --test tests/invernaderos.test.mjs",
     "test:equipos": "node --test tests/equipos.test.mjs",
     "test:historial": "node --test tests/historial.test.mjs",
+    "test:detalle": "node --test tests/detalle.test.mjs tests/detalle-vivo.test.mjs",
     "test:monitoreo": "node --test tests/monitoreo.test.mjs",
     "test:riego": "node --test tests/riego.test.mjs"
   },

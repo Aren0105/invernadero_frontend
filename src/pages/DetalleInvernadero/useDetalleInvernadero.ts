@@ -3,9 +3,11 @@ import { useConsulta } from '../../hooks/useConsulta'
 import { servicioInvernaderos } from '../../services/invernaderos'
 import { servicioEquipos } from '../../services/equipos'
 import { servicioRiego } from '../../services/riego'
+import { servicioHistorial } from '../../services/historial'
+import type { MedicionDetalle } from '../../types/detalle'
 
-/** Consulta el invernadero, el resumen del equipo (solo ADMIN, sin credenciales) y el estado de riego.
- * El riego es opcional: si falla, el Detalle sigue funcionando y muestra "—" en modo y bomba.
+/** Consulta el equipo, el riego y la última muestra persistida de cada sensor sin abrir canales en vivo.
+ * Las consultas opcionales fallan por separado para conservar el detalle y las mediciones disponibles.
  */
 export function useDetalleInvernadero(id: string) {
   const consultar = useCallback(async (signal: AbortSignal) => {
@@ -27,8 +29,25 @@ export function useDetalleInvernadero(id: string) {
         return null
       }
     }
-    const [resultadoEquipo, riego] = await Promise.all([consultarEquipo(), consultarRiego()])
-    return { invernadero, ...resultadoEquipo, riego }
+    const consultarMediciones = async () => {
+      try {
+        const inventario = await servicioHistorial.sensores(id, signal)
+        const mediciones: MedicionDetalle[] = await Promise.all(inventario.sensores.map(async (sensor) => {
+          try {
+            return { sensor, lectura: await servicioHistorial.ultima(sensor, signal), error: '' }
+          } catch (error) {
+            if (signal.aborted) throw error
+            return { sensor, lectura: null, error: 'No se pudo cargar la última medición.' }
+          }
+        }))
+        return { inventario, mediciones, errorMediciones: '' }
+      } catch (error) {
+        if (signal.aborted) throw error
+        return { inventario: null, mediciones: [], errorMediciones: 'No se pudieron consultar las mediciones registradas.' }
+      }
+    }
+    const [resultadoEquipo, riego, resultadoMediciones] = await Promise.all([consultarEquipo(), consultarRiego(), consultarMediciones()])
+    return { invernadero, ...resultadoEquipo, riego, ...resultadoMediciones }
   }, [id])
   return useConsulta(consultar)
 }

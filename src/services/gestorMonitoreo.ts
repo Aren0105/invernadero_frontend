@@ -19,7 +19,7 @@ type Dependencias = {
   programar?: (accion: () => void, ms: number) => () => void
 }
 
-/** Sesión explícita de un sensor: no reconecta, reproduce órdenes ni conserva tokens en su estado público. */
+/** Sesión de un sensor: el consumidor decide cuándo iniciarla; no reconecta ni conserva tokens en su estado público. */
 export function crearGestorMonitoreo({ sensor, invernaderoId, autenticar, crearCanal, suscribirSesion, ahora = Date.now,
   programar = (accion, ms) => { const id = setTimeout(accion, ms); return () => clearTimeout(id) },
 }: Dependencias) {
@@ -100,7 +100,7 @@ export function crearGestorMonitoreo({ sensor, invernaderoId, autenticar, crearC
     }) } catch { cancelar(); finalizar('error', 'No se pudo enviar la solicitud. Vuelve a iniciar.', true) }
   }
 
-  /** Inicia una única conexión nueva por acción humana; nunca reutiliza una instancia desconectada. */
+  /** Inicia una única conexión por llamada autorizada del consumidor; nunca reutiliza una instancia desconectada. */
   async function iniciar(intervaloMs = 1000) {
     if (['conectando', 'solicitando', 'activo'].includes(vista.fase)) return
     if (!Number.isInteger(intervaloMs) || intervaloMs < 1000 || intervaloMs > 10000) { publicar({ fase: 'error', mensaje: 'Selecciona un intervalo entre 1 y 10 segundos.' }); return }

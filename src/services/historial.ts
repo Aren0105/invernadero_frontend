@@ -4,6 +4,7 @@ import { objeto, solicitarApi, type TransporteApi } from './contratoApi'
 import { esIdInvernadero } from '../types/invernaderos'
 import { tiposSensor, type Sensor, type TipoSensor } from '../types/equipos'
 import type { ConsultaHistorial, InventarioSensores, PaginaHistorial } from '../types/historial'
+import type { Lectura } from '../types/mediciones'
 
 function id(valor: unknown): string {
   if (!esIdInvernadero(valor)) throw new Error('El identificador no es válido.')
@@ -105,6 +106,19 @@ function leerPagina(valor: unknown, sensor: Sensor, consulta: ConsultaHistorial)
 
 /** Acceso al inventario y al historial mediante la sesión humana; no consulta endpoints administrativos del equipo. */
 export function crearServicioHistorial(enviar: TransporteApi) {
+  /** Consulta la última muestra sin límite de antigüedad; null significa que el sensor no tiene registros. */
+  async function ultima(sensor: Sensor, signal?: AbortSignal): Promise<Lectura | null> {
+    return solicitarApi(enviar, `/telemetry/sensors/${id(sensor.id)}/latest`, { signal }, (valor) => {
+      const dato = objeto(valor)
+      const recibido = objeto(dato.sensor)
+      if (recibido.id !== sensor.id || recibido.controllerId !== sensor.controladorId || recibido.type !== sensor.tipo || recibido.unit !== sensor.unidad) throw new Error('La medición no corresponde al sensor.')
+      if (dato.reading === null) return null
+      const lectura = objeto(dato.reading)
+      const valorLectura = numero(lectura.value)
+      if ((sensor.tipo !== 'Temperatura' && valorLectura < 0) || ((sensor.unidad === '%' || sensor.tipo.startsWith('Humedad')) && valorLectura > 100)) throw new Error('La medición no corresponde a la magnitud del sensor.')
+      return { id: id(lectura.id), valor: valorLectura, fechaHora: instante(lectura.timestamp) }
+    })
+  }
   async function sensores(invernaderoId: string, signal?: AbortSignal): Promise<InventarioSensores> {
     return solicitarApi(enviar, `/greenhouses/${id(invernaderoId)}/sensors`, { signal }, (valor) => leerInventario(valor, invernaderoId))
   }
@@ -114,7 +128,7 @@ export function crearServicioHistorial(enviar: TransporteApi) {
     const parametros = new URLSearchParams({ from: consulta.rango.desde, to: consulta.rango.hasta, groupBy: consulta.agrupacion, page: String(consulta.pagina), limit: String(consulta.limite) })
     return solicitarApi(enviar, `/telemetry/sensors/${sensor.id}/history?${parametros}`, { signal }, (valor) => leerPagina(valor, sensor, consulta))
   }
-  return { sensores, consultar }
+  return { sensores, consultar, ultima }
 }
 
 export const servicioHistorial = crearServicioHistorial(peticionApi)

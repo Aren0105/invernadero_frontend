@@ -1,5 +1,5 @@
 import { opcionesNavegacion } from '../../config/navegacion'
-import { ArrowLeft, ArrowRight, Droplets, Waves, Thermometer } from 'lucide-react'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 import Boton from '../../components/ui/Boton'
 import NavegacionPrincipal from '../../components/NavegacionPrincipal'
 import Tarjeta from '../../components/ui/Tarjeta'
@@ -7,6 +7,8 @@ import { Texto, Titulo } from '../../components/ui/Tipografia'
 import { nombresEstado } from '../../types/invernaderos'
 import { useDetalleInvernadero } from './useDetalleInvernadero'
 import SeccionEquipo from './components/SeccionEquipo'
+import UltimasMediciones from './components/UltimasMediciones'
+import { useDetalleVivo } from './useDetalleVivo'
 
 type DetalleInvernaderoProps = {
   id: string
@@ -26,7 +28,7 @@ type DetalleInvernaderoProps = {
 
 const estiloEnlace = 'flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-[#D8E1DA] bg-white px-4 py-3 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#47885C] disabled:cursor-default'
 
-/** Consulta el registro real y permite retomar el equipo; las mediciones y el riego conservan sus integraciones independientes. */
+/** Presenta el invernadero con monitoreo automático y respaldo histórico, junto al riego y al equipo. */
 export default function DetalleInvernadero({
   id,
   onVolver,
@@ -43,6 +45,7 @@ export default function DetalleInvernadero({
 }: DetalleInvernaderoProps) {
 
   const { datos, error, cargando, recargar } = useDetalleInvernadero(id)
+  const resumen = useDetalleVivo(id, datos)
   const invernadero = datos?.invernadero
   const area = invernadero?.area != null ? Number(invernadero.area) : null
   const subtitulo = invernadero ? [invernadero.cultivo, invernadero.ubicacion].filter(Boolean).join(' · ') : ''
@@ -68,45 +71,13 @@ export default function DetalleInvernadero({
         {error && <div><Texto role="alert" className="text-sm text-red-700">{error}</Texto><Boton type="button" onClick={recargar} className="mt-3 min-h-11 rounded-xl border px-4">Reintentar</Boton></div>}
         {datos && <>
         {recienCreado && <Tarjeta variante="aviso"><Texto role="status">Invernadero creado. Puedes configurar su controlador ahora o más adelante.</Texto></Tarjeta>}
-
-        {/* Solo los administradores ven los accesos de configuración del equipo */}
-{invernadero?.rol === 'ADMIN' && (
-  <SeccionEquipo
-    equipo={datos.equipo}
-    error={datos.errorEquipo}
-    onConfigurar={onConfigurar}
-    onSensores={onSensores}
-    onConexion={onConexion}
-  />
-)}
-        <section aria-labelledby="estado-actual">
-          <Titulo nivel={2} id="estado-actual" variante="seccion">ESTADO ACTUAL</Titulo>
-          <div className="grid grid-cols-3 gap-2">
-            <Tarjeta como="article">
-              <Droplets className="mb-2 h-4 w-4 text-[#2B7E9B]" aria-hidden="true" />
-              <Texto className="text-xl font-semibold">— <span className="text-sm font-normal">%</span></Texto>
-              <Titulo nivel={3} className="mt-1 text-xs text-[#64766A]">Humedad del suelo</Titulo>
-            </Tarjeta>
-            <Tarjeta como="article">
-              <Droplets className="mb-2 h-4 w-4 text-[#2B7E9B]" aria-hidden="true" />
-              <Texto className="text-xl font-semibold">— <span className="text-sm font-normal">%</span></Texto>
-              <Titulo nivel={3} className="mt-1 text-xs text-[#64766A]">Humedad ambiental</Titulo>
-            </Tarjeta>
-            <Tarjeta como="article">
-              <Thermometer className="mb-2 h-4 w-4 text-[#2B7E9B]" aria-hidden="true" />
-              <Texto className="text-xl font-semibold">— <span className="text-sm font-normal">°C</span></Texto>
-              <Titulo nivel={3} className="mt-1 text-xs text-[#64766A]">Temperatura</Titulo>
-            </Tarjeta>
-          </div>
-          <Tarjeta como="article" variante="normal" className="mt-3">
-            <div className="flex items-center justify-between gap-3">
-              <Titulo nivel={3} className="flex items-center gap-2 text-sm font-medium"><Waves className="h-5 w-5 text-[#2B7E9B]" aria-hidden="true" />Nivel de agua</Titulo>
-              <Texto className="font-semibold text-[#2B7E9B]">— %</Texto>
-            </div>
-            <div aria-hidden="true" className="mt-3 h-1.5 rounded-full bg-[#DCE2DE]" />
-          </Tarjeta>
-          <Texto className="mt-2 text-xs text-[#64766A]">Sin datos disponibles · Última medición: —</Texto>
-        </section>
+        <UltimasMediciones
+          mediciones={resumen.mediciones}
+          desconectado={resumen.desconectado}
+          enVivo={resumen.enVivo}
+          error={resumen.error}
+          aviso={resumen.aviso}
+        />
 
         <section aria-labelledby="sistema-riego" className="space-y-3">
           <Titulo nivel={2} id="sistema-riego" variante="seccion">SISTEMA DE RIEGO</Titulo>
@@ -136,6 +107,17 @@ export default function DetalleInvernadero({
             {invernadero?.descripcion && <div><dt className="text-[#64766A]">Descripción</dt><dd className="mt-1 whitespace-pre-line break-words">{invernadero.descripcion}</dd></div>}
           </Tarjeta>
         </section>
+
+        {/* Solo los administradores ven los accesos de configuración del equipo */}
+        {invernadero?.rol === 'ADMIN' && (
+          <SeccionEquipo
+            equipo={datos.equipo}
+            error={datos.errorEquipo}
+            onConfigurar={onConfigurar}
+            onSensores={onSensores}
+            onConexion={onConexion}
+          />
+        )}
         </>}
       </main>
 
